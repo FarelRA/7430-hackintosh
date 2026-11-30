@@ -80,7 +80,9 @@ payloads are installed **inside macOS**:
    open vendor/releases/whateverxe-graphics/payload/WhateverXe-Graphics-0.4.5.pkg
    ```
 
-   (`AutoPkg-Assets.pkg` is in the same directory for fresh installs.)
+   (`AutoPkg-Assets.pkg` is in the same directory for fresh installs; that path
+   also needs `AutoPkgInstaller.kext` 1.0.4 in the EFI and
+   `csr-active-config=0xA03` plus `-autopkgbeta`.)
 3. Reboot.
 
 Do not enable `WhateverGreen.kext` together with `WhateverXe.kext`. Do not use

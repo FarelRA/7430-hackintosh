@@ -41,8 +41,13 @@ def download(url: str, out: str) -> None:
 def materialize(archive: str, dest: str, force: bool) -> None:
     """Extract a zip, or copy a single-file asset (pkg/dmg) into payload/."""
     marker = os.path.join(dest, ".extracted")
+    current = os.path.basename(archive)
     if os.path.exists(marker) and not force:
-        return
+        try:
+            if open(marker).read().strip() == current:
+                return
+        except OSError:
+            pass
     if os.path.isdir(dest):
         shutil.rmtree(dest)
     os.makedirs(dest)
