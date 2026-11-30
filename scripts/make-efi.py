@@ -154,7 +154,14 @@ def kext_exec(bundle_path: str) -> str:
     with open(info, "rb") as f:
         d = plistlib.load(f)
     exe = d.get("CFBundleExecutable")
-    return f"Contents/MacOS/{exe}" if exe else ""
+    if not exe:
+        return ""
+    # Codeless kexts (VoodooInjector, AMFIAnchorInjector) may still carry a
+    # generated CFBundleExecutable but no binary. OpenCore needs an empty
+    # ExecutablePath for them.
+    if not os.path.isfile(os.path.join(bundle_path, "Contents", "MacOS", exe)):
+        return ""
+    return f"Contents/MacOS/{exe}"
 
 
 def copy_kext(src: str, bundle: str, dest: str) -> None:

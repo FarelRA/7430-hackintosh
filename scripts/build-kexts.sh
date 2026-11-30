@@ -94,6 +94,18 @@ build_xcode VoodooI2CHID \
 # --- VoodooInjector (our personalities) -----------------------------------
 cp "$ROOT/patches/voodooinjector/Info.plist" "$DEPS/VoodooInjector/VoodooInjector/Info.plist"
 build_xcode VoodooInjector "$DEPS/VoodooInjector/VoodooInjector.xcodeproj" VoodooInjector
+# Xcode generates CFBundleExecutable even though the kext has no binary.
+# Remove it so OpenCore treats VoodooInjector as codeless.
+python3 - "$OUT/VoodooInjector.kext/Contents/Info.plist" <<'PY'
+import os, plistlib, sys
+p = sys.argv[1]
+d = plistlib.load(open(p, "rb"))
+exe = d.get("CFBundleExecutable")
+if exe and not os.path.isfile(os.path.join(os.path.dirname(p), "MacOS", exe)):
+    d.pop("CFBundleExecutable", None)
+    plistlib.dump(d, open(p, "wb"))
+    print("  removed generated CFBundleExecutable from VoodooInjector")
+PY
 
 # --- VoodooInput (release plugin for the EFI) -----------------------------
 # Loaded once, standalone, before VoodooI2C/VoodooPS2. Do not also list the

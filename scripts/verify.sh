@@ -77,6 +77,18 @@ if missing:
 else:
     print(f"  ok   all {len(m.KEXTS)} required kexts present")
 
+bad_exec = []
+for k in d["Kernel"]["Add"]:
+    ep = k.get("ExecutablePath") or ""
+    if ep and not os.path.isfile(os.path.join(kext_dir, k["BundlePath"], ep)):
+        bad_exec.append((k["BundlePath"], ep))
+if bad_exec:
+    fail = True
+    for bundle, ep in bad_exec:
+        print(f"  FAIL missing executable {ep} in {bundle}")
+else:
+    print("  ok   all declared kext executables exist")
+
 ids = {}
 dups = []
 for k in d["Kernel"]["Add"]:
