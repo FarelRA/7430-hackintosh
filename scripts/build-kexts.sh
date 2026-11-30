@@ -26,9 +26,8 @@ build_xcode() {
     SYMROOT="$DD/$name" OBJROOT="$DD/$name/obj" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
     build
-  local kext
-  kext="$(find "$DD/$name/Release" -maxdepth 1 -name "$target.kext" -print -quit 2>/dev/null || true)"
-  [ -n "$kext" ] || { echo "no $target.kext produced"; exit 1; }
+  local kext="$DD/$name/Release/$target.kext"
+  [ -d "$kext" ] || { echo "no $target.kext produced at $kext"; exit 1; }
   rm -rf "$OUT/$target.kext"
   cp -R "$kext" "$OUT/"
 }
@@ -82,4 +81,6 @@ cp -R "$DEPS/Hackintosh-XPS13Plus-IrisXe-Tahoe/tools/xe-toque.app" "$OUT/"
 
 echo
 echo "artifacts in $OUT:"
-find "$OUT" -maxdepth 1 \( -name '*.kext' -o -name '*.app' \) -printf '  %f\n' | sort
+for p in "$OUT"/*.kext "$OUT"/*.app; do
+  [ -e "$p" ] && echo "  $(basename "$p")"
+done | sort

@@ -12,12 +12,11 @@ DEPS="$ROOT/vendor"
 LOCK="$ROOT/deps/sources.lock"
 mkdir -p "$DEPS"
 
-declare -A PIN
-if [ -f "$LOCK" ]; then
-  while read -r name commit; do
-    [ -n "${name:-}" ] && [ -n "${commit:-}" ] && PIN["$name"]="$commit"
-  done < "$LOCK"
-fi
+# macOS ships bash 3.2, so avoid associative arrays.
+pin_for() {
+  [ -f "$LOCK" ] || return 0
+  awk -v n="$1" '$1 == n { print $2; exit }' "$LOCK"
+}
 
 clone() {
   local name="$1" url="$2" dir="$DEPS/$1"
@@ -28,7 +27,8 @@ clone() {
     echo "· $name present"
   fi
 
-  local want="${PIN[$name]:-}"
+  local want
+  want="$(pin_for "$name")"
   if [ -n "$want" ]; then
     local have
     have="$(git -C "$dir" rev-parse HEAD)"
