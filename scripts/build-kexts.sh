@@ -33,9 +33,19 @@ build_xcode() {
 }
 
 # --- prerequisites ---------------------------------------------------------
-# MacKernelSDK must be reachable from Lilu/VoodooI2C build trees.
-[ -e "$DEPS/Lilu/MacKernelSDK" ] || ln -s ../MacKernelSDK "$DEPS/Lilu/MacKernelSDK"
-[ -e "$DEPS/VoodooI2C/MacKernelSDK" ] || ln -s ../MacKernelSDK "$DEPS/VoodooI2C/MacKernelSDK"
+# MacKernelSDK must be reachable from every kernel-extension build tree.
+# AppleALC's KERNEL_EXTENSION_HEADER_SEARCH_PATHS is
+# $(PROJECT_DIR)/MacKernelSDK/Headers; without it the SDK's stdint.h is
+# missing and the build fails with "'stdint.h' file not found".
+for repo in Lilu VoodooI2C AppleALC; do
+  if [ ! -e "$DEPS/$repo/MacKernelSDK" ]; then
+    rm -f "$DEPS/$repo/MacKernelSDK"
+    ln -s ../MacKernelSDK "$DEPS/$repo/MacKernelSDK"
+  fi
+  [ -f "$DEPS/$repo/MacKernelSDK/Headers/stdint.h" ] || {
+    echo "MacKernelSDK is not linked in $repo"; exit 1;
+  }
+done
 
 # VoodooI2C embeds a prebuilt VoodooInput.kext during its build phase.
 VOODOO_INPUT_SRC="$DEPS/releases/voodoops2/payload/VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext"

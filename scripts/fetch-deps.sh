@@ -71,12 +71,14 @@ link_sdk() {
   local repo="$1"
   [ -d "$DEPS/$repo" ] || return 0
   if [ ! -e "$DEPS/$repo/MacKernelSDK" ]; then
+    rm -f "$DEPS/$repo/MacKernelSDK"
     ln -s ../MacKernelSDK "$DEPS/$repo/MacKernelSDK"
     echo "  linked $repo/MacKernelSDK"
   fi
 }
 link_sdk Lilu
 link_sdk VoodooI2C
+link_sdk AppleALC
 
 # Release binaries (OpenCore, kexts, Wi-Fi, Bluetooth, audio).
 python3 "$ROOT/scripts/fetch-releases.py"
