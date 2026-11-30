@@ -10,9 +10,9 @@ Two lock files drive everything:
 | `sources.lock` | git commit for every source tree under `vendor/` |
 | `releases.lock.json` | tag, asset name and SHA-256 for every release binary |
 
-`scripts/fetch-deps.sh` reads both: it clones/fetches each source, checks out
-the pinned commit, links `MacKernelSDK` into each consumer, then calls
-`scripts/fetch-releases.py` for the binaries.
+`scripts/01-fetch-deps.py` reads both: it clones/fetches each source, moves it
+to the default branch tip (or the locked commit with `--pinned`), links
+`MacKernelSDK` into each consumer, then downloads the release binaries.
 
 ## What is built
 
@@ -32,18 +32,24 @@ generated from `src/usb/ports.json`; neither is downloaded.
 
 ## Updating
 
-To move every source tree to the tip of its default branch and rewrite the
-lock:
+By default every source tree moves to the tip of its default branch and the
+lock is rewritten:
 
 ```sh
-./scripts/fetch-deps.sh --latest
+./scripts/01-fetch-deps.py
+```
+
+Use the locked commits instead:
+
+```sh
+./scripts/01-fetch-deps.py --pinned
 ```
 
 For the two release binaries, bump `tag`/`asset` in `releases.json` and run:
 
 ```sh
-./scripts/fetch-releases.py --force
+./scripts/01-fetch-deps.py --force
 ```
 
-Then rebuild (`./scripts/build-kexts.sh`), run `./scripts/make-efi.py` and
-`./scripts/verify.sh`. CI rebuilds everything from the locks.
+Then rebuild (`./scripts/03-build-kexts.py`), run `./scripts/04-make-efi.py` and
+`./scripts/05-verify.py`. CI rebuilds everything from the locks.

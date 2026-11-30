@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import plistlib
 import sys
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SPEC = os.path.join(ROOT, "src", "usb", "ports.json")
-OUT = os.path.join(ROOT, "out", "kexts", "UTBMap.kext", "Contents")
+ROOT = Path(__file__).resolve().parent.parent
+SPEC = ROOT / "src" / "usb" / "ports.json"
+OUT = ROOT / "out" / "kexts" / "UTBMap.kext" / "Contents"
 
 # USBToolBox physical port types (Scripts/shared.py in USBToolBox/tool).
 TYPES = {
@@ -43,7 +43,7 @@ def le32(value: int) -> bytes:
     return value.to_bytes(4, "little")
 
 
-def load_spec(path: str) -> dict:
+def load_spec(path: str | Path) -> dict:
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 
@@ -146,27 +146,37 @@ def describe(spec: dict) -> str:
     return "\n".join(lines)
 
 
+def build(spec: dict, out: str | Path) -> Path:
+    """Write UTBMap.kext and return its bundle path."""
+    errors = validate(spec)
+    if errors:
+        raise ValueError("\n".join(errors))
+    dest = Path(out)
+    dest.mkdir(parents=True, exist_ok=True)
+    with open(dest / "Info.plist", "wb") as f:
+        plistlib.dump(build_plist(spec), f, sort_keys=True)
+    return dest.parent
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--spec", default=SPEC)
-    ap.add_argument("--out", default=OUT, help="destination Contents directory")
+    ap.add_argument("--spec", default=str(SPEC))
+    ap.add_argument("--out", default=str(OUT), help="destination Contents directory")
     ap.add_argument("--print", dest="show", action="store_true", help="print the map")
     args = ap.parse_args()
 
     spec = load_spec(args.spec)
     errors = validate(spec)
     if errors:
-        for e in errors:
-            print(f"error: {e}", file=sys.stderr)
+        for error in errors:
+            print(f"error: {error}", file=sys.stderr)
         return 1
 
     if args.show:
         print(describe(spec))
 
-    os.makedirs(args.out, exist_ok=True)
-    with open(os.path.join(args.out, "Info.plist"), "wb") as f:
-        plistlib.dump(build_plist(spec), f, sort_keys=True)
-    print(f"UTBMap.kext written to {os.path.dirname(args.out)}")
+    path = build(spec, args.out)
+    print(f"UTBMap.kext written to {path}")
     return 0
 
 

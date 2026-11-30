@@ -19,38 +19,45 @@ macOS-only. CI does the same steps on `macos-26-intel`.
 ## 1. Fetch dependencies
 
 ```sh
-./scripts/fetch-deps.sh
+./scripts/01-fetch-deps.py
 ```
 
-This clones every source tree into `vendor/`, checks out the commits in
-`deps/sources.lock`, initializes the VoodooI2C submodules, links
-`MacKernelSDK` into each consumer, and downloads the pinned release binaries
-into `vendor/releases/` (hashes in `deps/releases.lock.json`).
+This clones every source tree into `vendor/`, moves each one to the tip of its
+default branch, initializes the VoodooI2C submodules, links `MacKernelSDK`
+into each consumer, downloads the pinned release binaries into
+`vendor/releases/` (hashes in `deps/releases.lock.json`), and rewrites
+`deps/sources.lock`.
 
-To move every pin to the tip of its default branch and rewrite the lock:
+Use the locked commits instead (what CI does):
 
 ```sh
-./scripts/fetch-deps.sh --latest
+./scripts/01-fetch-deps.py --pinned
 ```
+
+`--only NAME` limits source work to one repository, and `--force`
+re-downloads the release binaries.
 
 ## 2. Compile the ACPI pack
 
 ```sh
-./scripts/build-acpi.sh
+./scripts/02-build-acpi.py
 ```
 
-Output: `out/acpi/*.aml`, assembled from `src/acpi/*.dsl`.
-`scripts/verify.sh` re-checks that every OpenCore rename still matches
-exactly once in your local DSDT dump (`acpi/dsdt.dat`). After a BIOS update,
+Output: `out/acpi/*.aml`, assembled from `src/acpi/*.dsl`. `--check`
+compiles to a temporary directory; `--clean` removes `out/acpi` first.
+`scripts/05-verify.py` re-checks that every OpenCore rename still matches
+exactly once in your local DSDT dump (`local/dsdt.dat`). After a BIOS update,
 re-dump the DSDT and re-run verify.
 
 ## 3. Build the kexts (macOS)
 
 ```sh
-./scripts/build-kexts.sh
+./scripts/03-build-kexts.py
 ```
 
-Builds every kext from the pinned source commit:
+Builds every kext from the pinned source commit. `--only NAME` builds one
+step, `--clean` removes previous build output, and `--jobs N` sets the
+parallel job count (default: CPU count). The AppleALC layout step is included:
 
 | Output | Source | Note |
 |---|---|---|
@@ -74,7 +81,7 @@ Builds every kext from the pinned source commit:
 | `USBToolBox.kext` | USBToolBox/kext | + generated `UTBMap` |
 | `xe-toque.app` | JulioNectar/XPS13Plus | touchscreen gestures (userspace) |
 
-There is **no release fallback**. `make-efi.py` only looks in `out/kexts/`
+There is **no release fallback**. `04-make-efi.py` only looks in `out/kexts/`
 and `src/kexts/`; if a kext is missing, the build failed. Only OpenCore and
 the WhateverXe-Graphics package are release binaries.
 
@@ -82,29 +89,32 @@ the WhateverXe-Graphics package are release binaries.
 
 Do **not** commit real serials. Generate them once with
 [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) for `MacBookPro16,2`, then
-store them outside the repo and build:
+store them in the ignored `local/` directory and build:
 
 ```sh
-./scripts/personalize.sh \
+./scripts/00-personalize.py \
   --serial C02XXXXXXXXX \
   --mlb C02XXXXXXXXXXXXXXX \
   --apply
 ```
 
-`personalize.sh` validates the lengths, takes `SystemUUID` from `uuidgen` and
-`ROM` from the AX211 MAC address when they are omitted, and writes
-`config/private/smbios.env` (0600, gitignored). `--show` prints what is
-stored; `--rom`/`--uuid` override the defaults.
+`00-personalize.py` validates the lengths, generates `SystemUUID` with
+`uuid.uuid4()` and derives `ROM` from the AX211 MAC address when they are
+omitted, and writes `local/smbios.env` (0600, gitignored). It builds
+the EFI by default; `--no-apply` skips that, `--show` prints what is stored,
+`--file PATH` changes the location, and `--force` overwrites an existing file.
 
-`make-efi.py` also accepts `--smbios-file PATH` or the `SMBIOS_*` environment
-variables. Output is `out/EFI/` (the ESP root) plus `out/EFI.sha256`.
+`04-make-efi.py` also accepts `--smbios-file PATH` or the `SMBIOS_*` environment
+variables, `--out DIR` and `--no-utbmap` (debugging only; reuse the existing
+map). Output is `out/EFI/` (the ESP root) plus `out/EFI.sha256`.
 
 ```sh
-./scripts/verify.sh
+./scripts/05-verify.py
 ```
 
-`verify.sh` returns 0 on success, 1 on a real failure, and 2 when only the
-placeholder SMBIOS serial is outstanding. The CI step accepts 2 explicitly.
+`05-verify.py` returns 0 on success, 1 on a real failure, and 2 when only the
+placeholder SMBIOS serial is outstanding. `--strict` turns that placeholder
+warning into a failure. The CI step accepts 2 explicitly.
 
 ## 5. Flash and boot
 
@@ -128,7 +138,7 @@ The EFI only contains `WhateverXe.kext` + AMFIAnchor. The signed graphics
 payloads are installed **inside macOS**:
 
 1. Boot Tahoe with `csr-active-config=0x803` (already set).
-2. Open the pinned package that `fetch-deps.sh` downloaded:
+2. Open the pinned package that `01-fetch-deps.py` downloaded:
 
    ```sh
    open vendor/releases/whateverxe-graphics/payload/WhateverXe-Graphics-0.4.5.pkg
@@ -170,13 +180,13 @@ sudo sh tools/wifi-boot/install.sh     # remove: sudo sh tools/wifi-boot/uninsta
 assignment is the USB-A connector (port 3). Confirm it on this unit:
 
 ```sh
-./scripts/probe-usb.sh
+./tools/probe-usb.py
 # plug a USB stick into USB-A, then
-./scripts/probe-usb.sh
+./tools/probe-usb.py
 ```
 
 The port that turns `CCS` is the one to use. If it differs, edit
-`src/usb/ports.json`, run `python3 scripts/make-efi.py`, and re-run verify.
+`src/usb/ports.json`, run `python3 scripts/04-make-efi.py`, and re-run verify.
 
 ### Sleep
 

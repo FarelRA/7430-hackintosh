@@ -77,7 +77,7 @@ comes from S0ixStandby; see [NOTICE](../NOTICE.md).
 
 ### OpenCore `ACPI > Patch` entries
 
-`scripts/make-efi.py` writes these raw AML byte patches; `scripts/verify.sh`
+`scripts/04-make-efi.py` writes these raw AML byte patches; `scripts/05-verify.py`
 checks each `Find` against the local DSDT dump.
 
 | Patch | Find | Count |
@@ -163,7 +163,7 @@ Two separate problems need two kexts:
 
 `USBToolBox.kext` removes the ACPI port definitions and injects the map, so
 `src/usb/ports.json` uses **hardware** indexes, not ACPI `_ADR` values.
-`scripts/make-utbmap.py` turns the JSON into `UTBMap.kext` on every EFI
+`scripts/utbmap.py` turns the JSON into `UTBMap.kext` on every EFI
 assembly.
 
 Read from `/sys/kernel/debug/usb/xhci/` on this laptop:
@@ -191,8 +191,8 @@ they must be `255` or macOS powers the Bluetooth radio down as removable.
 
 The one assignment that cannot be read from registers is which USB2 port the
 USB-A connector uses. `ports.json` follows the published 7430 EFI, where a
-mouse enumerated on port 3; confirm with `scripts/probe-usb.sh` on this unit.
-`verify.sh` rejects an oversized map, duplicate ports, a wrong `port-count`,
+mouse enumerated on port 3; confirm with `tools/probe-usb.py` on this unit.
+`05-verify.py` rejects an oversized map, duplicate ports, a wrong `port-count`,
 a missing `XHCI` personality, or internal ports not marked `255`.
 
 ## Sleep (S0ix / Deep Idle)
@@ -268,7 +268,7 @@ jump came from SMCDellDDV's shared workloop and is fixed in SMCDellDDV 1.0.5
 
 ## Configuration
 
-`scripts/make-efi.py` generates `out/EFI/EFI/OC/config.plist` from
+`scripts/04-make-efi.py` generates `out/EFI/EFI/OC/config.plist` from
 `config/config.template.plist` and the values below. The template is the Dell
 preset from Aniket601/Universal-AlderLake-IrisXe (BSD-3-Clause).
 
@@ -338,11 +338,11 @@ require. Do **not** use AMFIPass; keep AMFI enabled.
 ### SMBIOS
 
 `MacBookPro16,2`. Generate your own serials with GenSMBIOS and never commit
-`config.plist`. `scripts/personalize.sh` stores them in
-`config/private/smbios.env` (0600, gitignored) and can build the EFI in one
-step; `make-efi.py` also accepts `--smbios-file`, `--serial/--mlb/--uuid/--rom`
+`config.plist`. `scripts/00-personalize.py` stores them in
+`local/smbios.env` (0600, gitignored) and can build the EFI in one
+step; `04-make-efi.py` also accepts `--smbios-file`, `--serial/--mlb/--uuid/--rom`
 or the `SMBIOS_*` environment variables. `ROM` is the AX211 MAC address,
-which `personalize.sh` reads automatically.
+which `00-personalize.py` reads automatically.
 
 ### Kext order
 

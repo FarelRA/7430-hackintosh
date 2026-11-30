@@ -34,7 +34,7 @@ every choice was ruled on. This page is the decision log.
 | SIP | ours | `0x803` |
 | Lid wake | ours | `LID0._PRW`; no `-s0ixecwake` |
 | Wi-Fi boot stall | **theirs** | our `tools/wifi-boot` watchdog |
-| SMBIOS | ours | `personalize.sh` outside the repo |
+| SMBIOS | ours | `00-personalize.py` outside the repo |
 | DeviceProperties | merged | ours + their ISH + audio low-power |
 | Build | ours | source build in CI, no fallbacks |
 | BIOS | copied | `docs/BIOS.md` |

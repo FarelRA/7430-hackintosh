@@ -8,7 +8,7 @@ every row below marked "Not tested" still needs a boot on the 7430.
 
 | Subsystem | Expected | Status |
 |---|---|---|
-| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `verify.sh` passes except the placeholder serial | **Verified in CI** |
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes except the placeholder serial | **Verified in CI** |
 | OpenCore boot | picker appears, ACPI loads without `AE_ALREADY_EXISTS` | Not tested |
 | Graphics / Metal | Iris Xe accelerated, Metal supported | Not tested |
 | Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | Not tested |
@@ -151,5 +151,5 @@ If lid wake fails, add `SSDT-LIDWAKE` from S0ixStandby and re-test.
 | Fingerprint | **not supported** (BCM58200 is Linux-only), port 8 is internal |
 
 If USB-A dies after a change, the port number is wrong: re-run
-`./scripts/probe-usb.sh` on Linux with a stick plugged in and fix
+`./tools/probe-usb.py` on Linux with a stick plugged in and fix
 `src/usb/ports.json`.

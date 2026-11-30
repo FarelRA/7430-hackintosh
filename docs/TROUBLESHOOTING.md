@@ -9,7 +9,7 @@ Symptoms, likely causes and the smallest fix. Start at the
 
 AppleALC's kernel target uses
 `KERNEL_EXTENSION_HEADER_SEARCH_PATHS = $(PROJECT_DIR)/MacKernelSDK/Headers`
-and Xcode compiles with `-nostdinc`. `fetch-deps.sh` links `MacKernelSDK`
+and Xcode compiles with `-nostdinc`. `01-fetch-deps.py` links `MacKernelSDK`
 into `Lilu`, `VoodooI2C` and `AppleALC`. From a partial tree, create the
 missing links:
 
@@ -19,11 +19,11 @@ for r in Lilu VoodooI2C AppleALC; do
 done
 ```
 
-`build-kexts.sh` fails fast if any of the three links is missing.
+`03-build-kexts.py` fails fast if any of the three links is missing.
 
 ### A source patch does not apply
 
-`build-kexts.sh` applies three patches with `git apply` and aborts if they no
+`03-build-kexts.py` applies three patches with `git apply` and aborts if they no
 longer match:
 
 | Patch | Target |
@@ -32,7 +32,7 @@ longer match:
 | `src/patches/whateverxe-csb-resync.patch` | `vendor/WhateverXe` |
 | VoodooGPIO TigerLake-LP `start()` (inline `python3`) | `vendor/VoodooI2C/Dependencies/VoodooGPIO` |
 
-A fresh `./scripts/fetch-deps.sh` resets the trees to the pinned commits. If
+A fresh `./scripts/01-fetch-deps.py --pinned` resets the trees to the pinned commits. If
 the upstream tip moved, re-read the patch against the new source; do not drop
 the fix silently. The WhateverXe build also asserts that
 `-wex-s0-csb-resync` is present in the built binary.
@@ -45,28 +45,28 @@ on the CI runner. Fetching and EFI assembly still work on Linux.
 ### `iasl not found`
 
 Install acpica (`sudo pacman -S acpica`, `brew install acpica`, or the
-distro package). `build-acpi.sh` needs it; `make-efi.py` only needs the
+distro package). `02-build-acpi.py` needs it; `04-make-efi.py` only needs the
 compiled `out/acpi/*.aml`.
 
-### `verify.sh` exits 2
+### `05-verify.py` exits 2
 
 Exit 2 means only the placeholder SMBIOS serial is outstanding. Run
-`./scripts/personalize.sh ... --apply` or pass `--smbios-file`. CI accepts 2
+`./scripts/00-personalize.py ... --apply` or pass `--smbios-file`. CI accepts 2
 on purpose.
 
-### `warning: missing kexts: ...`
+### `error: missing required kexts: ...`
 
-`make-efi.py` did not find a kext in `out/kexts/` or `src/kexts/`. There are
-no release fallbacks: fix `build-kexts.sh` and rebuild. On Linux this warning
-is expected for the kexts that only compile on macOS.
+`04-make-efi.py` did not find a kext in `out/kexts/` or `src/kexts/` and
+stops. There are no release fallbacks: fix `03-build-kexts.py` and rebuild. On
+Linux this is expected for the kexts that only compile on macOS.
 
 ## Boot and ACPI
 
 ### `AE_ALREADY_EXISTS` or an ACPI rename stops matching
 
 The DSDT changed (usually after a BIOS update), so a `Find` no longer occurs
-exactly once. Re-dump the DSDT to `acpi/dsdt.dat`, run `./scripts/verify.sh`,
-and update the byte patches in `scripts/make-efi.py` plus the table in
+exactly once. Re-dump the DSDT to `local/dsdt.dat`, run `./scripts/05-verify.py`,
+and update the byte patches in `scripts/04-make-efi.py` plus the table in
 [DESIGN](DESIGN.md#opencore-acpi--patch-entries). The `_OSI` patch uses
 `Count: 0` (all occurrences); the other five expect exactly one.
 
@@ -147,7 +147,7 @@ the same function; Lilu panics).
 
 Port 10 must be `UsbConnector = 255` in `src/usb/ports.json`; otherwise
 macOS treats the AX211 radio as removable. Rebuild `UTBMap.kext` with
-`python3 scripts/make-efi.py`.
+`python3 scripts/04-make-efi.py`.
 
 ### Wi-Fi reconnect is slow after sleep
 
@@ -181,13 +181,13 @@ missing. Collect `sudo dmesg` and `pmset -g log`.
 
 `8086:51ed` needs `XHCI-unsupported.kext`; without it macOS never binds
 `AppleUSBXHCI` to the PCH. If only one port is wrong, the port number is
-wrong: re-run `./scripts/probe-usb.sh` with a stick in that port, fix
+wrong: re-run `./tools/probe-usb.py` with a stick in that port, fix
 `src/usb/ports.json`, rebuild and re-verify.
 
 ### USB-A is not port 3
 
 The published 7430 EFI had a mouse enumerate on port 3; this unit still needs
-confirmation. The port that flips to `CCS` in `probe-usb.sh` is the answer.
+confirmation. The port that flips to `CCS` in `tools/probe-usb.py` is the answer.
 
 ## Quick rollback
 

@@ -28,13 +28,13 @@ machine-specific ACPI, audio and USB data from this exact laptop.
 ## Status
 
 The EFI builds end-to-end in CI on `macos-26-intel`: every SSDT compiles,
-every kext builds from its pinned source commit, and `verify.sh` passes except
+every kext builds from its pinned source commit, and `05-verify.py` passes except
 for the placeholder SMBIOS serial. Nothing below has been booted on the 7430
 yet.
 
 | Subsystem | Expected | Status |
 |---|---|---|
-| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `verify.sh` passes except the placeholder serial | **Verified in CI** |
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes except the placeholder serial | **Verified in CI** |
 | OpenCore boot | picker appears, ACPI loads without `AE_ALREADY_EXISTS` | Not tested |
 | Graphics / Metal | Iris Xe accelerated, Metal supported | Not tested |
 | Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | Not tested |
@@ -85,24 +85,24 @@ fallbacks: only OpenCore and WhateverXe-Graphics are downloaded binaries.
 ## Installation
 
 ```sh
-# 1. fetch pinned sources + release binaries
-./scripts/fetch-deps.sh
+# 1. fetch sources (latest by default) + release binaries
+./scripts/01-fetch-deps.py
 
 # 2. compile the SSDTs (needs iasl)
-./scripts/build-acpi.sh
+./scripts/02-build-acpi.py
 
 # 3. build the custom kexts and tools (macOS only; CI does this too)
-./scripts/build-kexts.sh
+./scripts/03-build-kexts.py
 
-# 4. store SMBIOS outside the repo, assemble out/EFI, verify
-./scripts/personalize.sh \
+# 4. store SMBIOS in local/, assemble out/EFI, verify
+./scripts/00-personalize.py \
   --serial C02XXXXXXXXX \
   --mlb C02XXXXXXXXXXXXXXX \
   --apply
-./scripts/verify.sh
+./scripts/05-verify.py
 ```
 
-`verify.sh` exits 2 when only the placeholder SMBIOS serial is outstanding;
+`05-verify.py` exits 2 when only the placeholder SMBIOS serial is outstanding;
 that is expected before you personalize. Then copy `out/EFI/EFI` to a FAT32
 stick and boot it. Full steps, the macOS-side Graphics package, SimpleHDA
 ordering, flashing and post-install are in
@@ -110,18 +110,19 @@ ordering, flashing and post-install are in
 
 ## Usage
 
-Move every pin to the tip of its default branch and rewrite the lock:
+By default every source moves to the tip of its default branch and the lock
+is rewritten. Use `--pinned` for the commits in `deps/sources.lock`:
 
 ```sh
-./scripts/fetch-deps.sh --latest
+./scripts/01-fetch-deps.py --pinned
 ```
 
 Rebuild after a source or lock change:
 
 ```sh
-./scripts/build-kexts.sh     # macOS
-python3 scripts/make-efi.py
-./scripts/verify.sh
+./scripts/03-build-kexts.py     # macOS
+python3 scripts/04-make-efi.py
+./scripts/05-verify.py
 ```
 
 Download the CI build instead of building locally:
@@ -145,14 +146,15 @@ src/patches/    VoodooInjector plist, VoodooPS2 and WhateverXe patches
 src/kexts/      XHCI-unsupported.kext, SMCDellDDV source
 src/usb/        USB port map, source for UTBMap.kext
 config/         OpenCore config template
-scripts/        fetch, build, assemble, verify
+scripts/        00-personalize .. 05-verify, plus utbmap.py
 deps/           pinned commits, release manifest and hashes
-tools/          Wi-Fi boot watchdog (macOS userspace)
+tools/          probe-usb.py + Wi-Fi boot watchdog (POSIX sh)
 docs/           install, testing, troubleshooting, rollback, BIOS, design, comparison
-acpi/           local DSDT dump (gitignored)
+local/          your DSDT dump + smbios.env (gitignored; only README is tracked)
 ```
 
-`vendor/` and `out/` are generated and gitignored.
+`vendor/` and `out/` are generated and gitignored. `local/` holds this
+machine's own inputs (DSDT dump, SMBIOS values); only its README is tracked.
 
 ## Documentation
 
@@ -178,14 +180,14 @@ this unit are welcome.
 3. Run the local checks before sending a change:
 
    ```sh
-   bash -n scripts/*.sh tools/wifi-boot/*.sh
-   python3 -m py_compile scripts/*.py
-   python3 scripts/make-utbmap.py --print
-   python3 scripts/make-efi.py
-   ./scripts/verify.sh
+   bash -n tools/wifi-boot/*.sh
+   python3 -m py_compile scripts/*.py src/kexts/SMCDellDDV-src/build.py
+   python3 scripts/utbmap.py --print
+   python3 scripts/04-make-efi.py
+   ./scripts/05-verify.py
    ```
 
-4. Never commit `vendor/`, `out/`, `config/private/`, or a real serial.
+4. Never commit `vendor/`, `out/`, `local/`, or a real serial.
 
 ## License
 

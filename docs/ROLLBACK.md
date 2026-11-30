@@ -80,7 +80,7 @@ on Tahoe, so audio will be silent without it.
 - If USB is gone entirely, check `XHCI-unsupported.kext` is enabled: the PCH
   controller `8086:51ed` needs it or macOS never binds `AppleUSBXHCI`.
 - A single dead connector means a wrong port number: revert
-  `src/usb/ports.json`, rebuild, and re-check with `scripts/probe-usb.sh`.
+  `src/usb/ports.json`, rebuild, and re-check with `tools/probe-usb.py`.
 
 ## ACPI regression
 
@@ -88,10 +88,10 @@ OpenCore exits with an ACPI error if a rename no longer matches after a BIOS
 update. Re-run:
 
 ```sh
-./scripts/verify.sh
+./scripts/05-verify.py
 ```
 
-and re-dump the DSDT if the byte patterns changed (`acpi/dsdt.dat` is local and
+and re-dump the DSDT if the byte patterns changed (`local/dsdt.dat` is local and
 gitignored). The patch table is in [DESIGN](DESIGN.md#opencore-acpi--patch-entries).
 
 ## Full reset
