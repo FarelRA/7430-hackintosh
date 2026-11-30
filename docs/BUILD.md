@@ -104,6 +104,23 @@ from Windows or Linux, drop `UTBMap.kext` into `out/EFI/EFI/OC/Kexts/`, and add
 it after `USBToolBox.kext` in `Kernel > Add`. Until then macOS uses the
 firmware port map, which is enough to boot and install.
 
+## Troubleshooting
+
+### `fatal error: 'stdint.h' file not found` (AppleALC)
+
+AppleALC's kernel target uses `KERNEL_EXTENSION_HEADER_SEARCH_PATHS =
+$(PROJECT_DIR)/MacKernelSDK/Headers` and Xcode compiles with `-nostdinc`.
+`fetch-deps.sh` links `MacKernelSDK` into `Lilu`, `VoodooI2C` **and**
+`AppleALC`; if you build from a partial tree, create the missing links:
+
+```sh
+for r in Lilu VoodooI2C AppleALC; do
+  ln -sfn ../MacKernelSDK "vendor/$r/MacKernelSDK"
+done
+```
+
+`build-kexts.sh` now fails fast if any of the three links is missing.
+
 ## CI
 
 `.github/workflows/build-kexts.yml` runs the same steps on
