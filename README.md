@@ -1,0 +1,86 @@
+# 7430-hackintosh
+
+A reproducible, machine-specific macOS stack for the **Dell Latitude 7430 2-in-1**
+(Alder Lake-U, Iris Xe `46A8`), built by combining the best maintained upstream
+projects instead of forking one.
+
+> **Status: work in progress.** This repo is being built from a real DSDT dump and
+> codec graph. Nothing here is a finished installer yet. Read `docs/PLAN.md`.
+
+## Target hardware
+
+| Component | Value |
+|---|---|
+| Model | Dell Latitude 7430 2-in-1 (chassis type 31) |
+| CPU | Intel Core i7-1265U (2P + 8E, 12 threads) |
+| iGPU | Intel Iris Xe `8086:46A8` rev `0x0C`, 96 EU |
+| Panel | 1920×1080 eDP touch |
+| Touchscreen | Wacom `056A:498D` (`\_SB.PC00.I2C0.TPL0`) |
+| Touchpad | ALPS `0488:101A` (`\_SB.PC00.I2C1.TPD0`) |
+| Audio | Realtek ALC289 `10EC:0289`, subsystem `1028:0B0C` |
+| Wi-Fi | Intel AX211 `8086:51F0` (soldered) |
+| Bluetooth | Intel AX211 `8087:0033` |
+| Fingerprint | Broadcom BCM58200 `0A5C:5843` (**unsupported on macOS**) |
+| Storage | WD SN530 NVMe |
+
+## Stack
+
+| Layer | Upstream | Role |
+|---|---|---|
+| Graphics | [WhateverXe](https://github.com/b00t0x/WhateverXe) + [Graphics](https://github.com/b00t0x/WhateverXe-Graphics) | Iris Xe Metal 2 acceleration |
+| EFI scaffold | [Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe) | OpenCore base, Dell preset, ACPI templates |
+| ACPI | **this repo** | 7430 2-in-1 SSDTs from our own DSDT |
+| Input | [VoodooI2C](https://github.com/VoodooI2C/VoodooI2C) + [VoodooI2CHID](https://github.com/VoodooI2C/VoodooI2CHID) + [VoodooInjector](https://github.com/Qonfused/VoodooInjector) | ALPS trackpad + Wacom touchscreen |
+| Audio | [AppleALC](https://github.com/acidanthera/AppleALC) | custom ALC289 layout |
+| Audio restore | [SimpleHDA](https://github.com/laobamac/SimpleHDA) | brings AppleHDA back on Tahoe 26 |
+| Wi-Fi | [AirportItlwm-Tahoe](https://github.com/laobamac/itlwm) | AX211 native Wi-Fi |
+| Bluetooth | [IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) | AX211 Bluetooth |
+| Sleep | [S0ixStandby](https://github.com/labrouss/S0ixStandby) | Deep Idle sleep |
+| Touch tools | [xe-toque](https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe) | touchscreen gestures |
+
+## Quick start
+
+```sh
+# 1. fetch pinned sources + release binaries (Linux or macOS)
+./scripts/fetch-deps.sh
+
+# 2. compile our SSDTs (needs acpica's iasl)
+./scripts/build-acpi.sh
+
+# 3. build the custom kexts + tools (macOS only; CI does this too)
+./scripts/build-kexts.sh
+
+# 4. generate SMBIOS, assemble out/EFI, verify
+python3 ./scripts/make-efi.py
+./scripts/verify.sh
+```
+
+CI builds the kexts on `macos-26-intel` and uploads `7430-EFI` and
+`7430-custom-kexts`. See `.github/workflows/build-kexts.yml`.
+
+Detailed steps, including the post-install WhateverXe Graphics package and the
+SimpleHDA ordering, are in [`docs/BUILD.md`](docs/BUILD.md).
+
+## Repo layout
+
+```
+acpi/src/        SSDT sources compiled by iasl
+audio/           custom ALC289 AppleALC layout
+patches/         VoodooInjector Info.plist overlay
+scripts/         fetch / build / assemble / verify
+deps/            pinned source commits + release hashes
+config/          config.plist template + boot args
+docs/            plan, build, testing and rollback notes
+```
+
+## Safety
+
+- Never commit real SMBIOS serials (`SystemSerialNumber`, `MLB`, `SystemUUID`, `ROM`).
+- Never commit a dumped DSDT/SSDT set from your own machine; only authored `.dsl` sources.
+- Keep a known-good EFI and a USB installer.
+
+## Licenses
+
+Our original scripts/docs are MIT. Borrowed SSDTs, kexts and tools keep their
+upstream licenses — see `NOTICE.md`. WhateverXe/NootedGreen-derived code is
+**non-commercial** ("Thou Shalt Not Profit" for NootedGreen).

@@ -1,0 +1,103 @@
+# Build
+
+Two halves: ACPI + config generation run anywhere (Linux/macOS), kext
+compilation needs macOS with Xcode command-line tools.
+
+## 1. Fetch everything
+
+```sh
+./scripts/fetch-deps.sh
+```
+
+This clones the source trees into `vendor/`, pins them to `deps/sources.lock`,
+initializes the VoodooI2C submodules, and downloads the pinned release
+binaries into `vendor/releases/` (hashes in `deps/releases.lock.json`).
+
+Requirements: `git`, `python3` (stdlib only), network access.
+
+## 2. Compile the ACPI pack
+
+```sh
+sudo pacman -S acpica      # Arch/CachyOS
+# or: brew install acpica
+./scripts/build-acpi.sh
+```
+
+Output: `acpi/aml/*.aml`. `scripts/verify.sh` re-checks that every OpenCore
+rename still matches exactly once in your DSDT dump.
+
+## 3. Build the custom kexts (macOS)
+
+```sh
+./scripts/build-kexts.sh
+```
+
+Builds, in order:
+
+| Output | Source | Why we build it |
+|---|---|---|
+| `Lilu.kext` | acidanthera/Lilu | headers + `libkmod.a` for AppleALC |
+| `AppleALC.kext` | acidanthera/AppleALC + `audio/ALC289/layout143.xml` | our ALC289 layout |
+| `VoodooI2C.kext` | VoodooI2C/VoodooI2C | I2C-HID core + VoodooGPIO/VoodooI2CServices plugins |
+| `VoodooI2CHID.kext` | in-tree satellite | event drivers |
+| `VoodooInjector.kext` | Qonfused/VoodooInjector + `patches/voodooinjector/Info.plist` | per-device personalities for ALPS + Wacom |
+| `S0ixStandby.kext` | labrouss/S0ixStandby | Deep Idle sleep |
+| `xe-toque.app` | JulioNectar/XPS13Plus | touchscreen gestures (userspace) |
+
+Everything else (OpenCore, VirtualSMC, WEX, AMFIAnchor, AirportItlwm,
+IntelBluetooth, SimpleHDA, NVMeFix, …) comes pre-built from the pinned
+releases.
+
+## 4. Generate your SMBIOS and assemble the EFI
+
+Do **not** commit real serials. Generate them once with
+[GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) for `MacBookPro16,2`, then:
+
+```sh
+SMBIOS_SERIAL=C02XXXXXXXXX \
+SMBIOS_MLB=C02XXXXXXXXXXXXXXX \
+SMBIOS_UUID=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX \
+SMBIOS_ROM=AABBCCDDEEFF \
+python3 ./scripts/make-efi.py
+```
+
+or pass `--serial/--mlb/--uuid/--rom`. Output is `out/EFI/` (the ESP root)
+plus `out/EFI.sha256`.
+
+```sh
+./scripts/verify.sh
+```
+
+## 5. Graphics install (after first boot)
+
+The EFI only contains `WhateverXe.kext` + AMFIAnchor. The signed graphics
+payloads are installed **inside macOS**:
+
+1. Boot Tahoe with `csr-active-config=0x803` (already set).
+2. Open the pinned `WhateverXe-Graphics-0.4.5.pkg` from
+   <https://github.com/b00t0x/WhateverXe-Graphics/releases>.
+3. Reboot.
+
+Do not enable `WhateverGreen.kext` together with `WhateverXe.kext`. Do not use
+`AMFIPass`: WEX wants `AMFIAnchor.kext` + `AMFIAnchorInjector.kext` with AMFI
+left enabled.
+
+## 6. Audio on Tahoe
+
+macOS 26 dropped `AppleHDA.kext`; `SimpleHDA.kext` (laobamac) restores the
+native audio stack so AppleALC can drive layout `143`. Load order is
+`Lilu → AppleALC → SimpleHDA`. `Kernel > Quirks > DisableLinkeditJettison`
+must be `true` (it already is).
+
+## 7. USB map (manual, once)
+
+`USBToolBox.kext` is included but the machine-specific `UTBMap.kext` is not
+generated yet. Build it with [USBToolBox](https://github.com/USBToolBox/tool)
+from Windows or Linux, drop `UTBMap.kext` into `out/EFI/EFI/OC/Kexts/`, and add
+it after `USBToolBox.kext` in `Kernel > Add`. Until then macOS uses the
+firmware port map, which is enough to boot and install.
+
+## CI
+
+`.github/workflows/build-kexts.yml` runs the same steps on
+`macos-26-intel` and uploads `7430-EFI` and `7430-custom-kexts`.

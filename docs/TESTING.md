@@ -1,0 +1,112 @@
+# Testing matrix
+
+Boot the USB installer first, then the installed system. Keep a known-good EFI
+on a second USB stick. Record `pass / partial / fail` and attach evidence.
+
+## Boot
+
+```sh
+# OpenCore debug log
+log show --last boot --predicate 'process == "kernel"' | grep -iE 'ACPI|Voodoo|WhateverXe|AppleALC'
+```
+
+| Check | Command / place | Expected |
+|---|---|---|
+| OpenCore picker | boot | Tahoe installer + installed disk |
+| ACPI load | `ioreg -lw0 -p IOACPIPlane` | no `AE_ALREADY_EXISTS`, no `_STA` errors |
+| SMBIOS | `system_profiler SPHardwareDataType` | MacBookPro16,2, right serial |
+
+## Graphics
+
+```sh
+system_profiler SPDisplaysDataType
+ioreg -lw0 | grep -i 'WhateverXe\|IOAccelerator'
+```
+
+| Check | Expected |
+|---|---|
+| iGPU name | Intel Iris Xe Graphics, 1536 MB-ish |
+| Metal | `Metal: Supported, feature set macOS GPUFamily2 v1` (or newer) |
+| Internal eDP | 1920×1080, no offset/tearing |
+| Brightness | slider + F1/F2 (PNLF + BrightnessKeys) |
+| Display sleep/wake | `pmset displaysleepnow` then keypress |
+| HDMI / USB-C DP | external display, hotplug |
+| H.264 / HEVC decode | QuickTime 1080p60 file |
+
+Known WEX limits: FairPlay/Apple Music fail with `-disablegfxfirmware`,
+Safari video may drop frames, USB-C DP reconnection can freeze.
+
+## Input
+
+```sh
+ioreg -rc VoodooI2CDevice
+ioreg -rc VoodooI2CHIDDevice
+ioreg -rc VoodooGPIOTigerLakeLP
+```
+
+| Check | Expected |
+|---|---|
+| Touchpad | pointer, tap, two-finger scroll, three-finger gestures |
+| Touchscreen | touch point follows finger, no offset |
+| Pen (if owned) | hover + pressure |
+| Keyboard | all keys, Fn brightness/volume |
+| Dual-device race | both work at once; `VoodooInjector` personalities loaded |
+
+If interrupts never fire, add `-vi2c-force-polling` to `boot-args` as a
+diagnostic (slower, higher idle power).
+
+## Audio
+
+```sh
+system_profiler SPAudioDataType
+sudo log show --last boot | grep -iE 'AppleALC|SimpleHDA'
+```
+
+| Check | Expected |
+|---|---|
+| Internal speakers | sound, volume slider |
+| Headphone jack | auto-switch, no hiss |
+| Internal mic | input level moves in Sound settings |
+| Headset mic | combo jack mic works |
+| Layout | `alcid=143` (fallback tries `13`, `93`) |
+
+## Wireless
+
+```sh
+system_profiler SPAirPortDataType
+ioreg -l | grep -i 'IO80211\|AirportItlwm'
+system_profiler SPBluetoothDataType
+```
+
+| Check | Expected |
+|---|---|
+| Wi-Fi | AX211 seen, WPA2/WPA2-WPA3 connect, 5 GHz |
+| AirDrop/AWDL | may be limited on AirportItlwm |
+| Bluetooth | AX211 appears, mouse/keyboard pair |
+
+## Power / sleep
+
+```sh
+pmset -g
+pmset sleepnow
+./vendor/S0ixStandby/macos/s0ix-status.sh
+```
+
+| Check | Expected |
+|---|---|
+| Sleep | enters sleep, fan stops |
+| Wake | power button; lid if possible |
+| GPU after wake | Metal still works, no panic |
+| Battery | percentage + time remaining (ECEnabler + SMCBatteryManager) |
+| Idle power | `powermetrics --samplers cpu_power` sane |
+
+If lid wake fails, add `SSDT-LIDWAKE` from S0ixStandby and re-test.
+
+## USB / storage / camera
+
+| Check | Expected |
+|---|---|
+| USB-A + USB-C | data + power, no dropouts |
+| NVMe | `diskutil list`, TRIM, no I/O errors |
+| Camera | UVC works in Photo Booth |
+| Fingerprint | **not supported** (BCM58200 is Linux-only) |

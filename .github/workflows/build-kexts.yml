@@ -1,0 +1,54 @@
+name: build-kexts
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # GitHub's x86_64 macOS 26 runner. Fallbacks: macos-15-intel, macos-13.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          clang --version
+          sw_vers
+          python3 --version
+
+      - name: Fetch pinned sources and releases
+        run: ./scripts/fetch-deps.sh
+
+      - name: Compile ACPI (needs iasl)
+        run: |
+          brew install acpica >/dev/null 2>&1 || true
+          ./scripts/build-acpi.sh
+
+      - name: Build custom kexts and tools
+        run: ./scripts/build-kexts.sh
+
+      - name: Assemble EFI
+        run: |
+          python3 ./scripts/make-efi.py
+          ./scripts/verify.sh || test $? -eq 2   # placeholder serial is expected in CI
+
+      - name: Upload EFI
+        uses: actions/upload-artifact@v4
+        with:
+          name: 7430-EFI
+          path: out/EFI/**
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload custom kexts
+        uses: actions/upload-artifact@v4
+        with:
+          name: 7430-custom-kexts
+          path: out/kexts/**
+          if-no-files-found: error
+          retention-days: 30

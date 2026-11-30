@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Build our custom kexts and tools. macOS only (xcrun / xcodebuild).
+#
+# The pinned upstream *binaries* (OpenCore, Lilu, VirtualSMC, WEX, ...) come
+# from scripts/fetch-releases.py.  This script only compiles the pieces we
+# patch: AppleALC (layout 143), VoodooI2C + VoodooI2CHID, VoodooInjector,
+# S0ixStandby, and xe-toque.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEPS="$ROOT/vendor"
+OUT="$ROOT/out/kexts"
+DD="$ROOT/out/DerivedData"
+mkdir -p "$OUT" "$DD"
+
+command -v xcodebuild >/dev/null || { echo "xcodebuild not found"; exit 1; }
+command -v xcrun >/dev/null || { echo "xcrun not found"; exit 1; }
+
+J="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+
+build_xcode() {
+  local name="$1" project="$2" target="$3"
+  echo "=== $name ==="
+  xcodebuild -project "$project" -target "$target" \
+    -configuration Release -arch x86_64 \
+    SYMROOT="$DD/$name" OBJROOT="$DD/$name/obj" \
+    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+    build
+  local kext
+  kext="$(find "$DD/$name/Release" -maxdepth 1 -name "$target.kext" -print -quit 2>/dev/null || true)"
+  [ -n "$kext" ] || { echo "no $target.kext produced"; exit 1; }
+  rm -rf "$OUT/$target.kext"
+  cp -R "$kext" "$OUT/"
+}
+
+# --- prerequisites ---------------------------------------------------------
+# MacKernelSDK must be reachable from Lilu/VoodooI2C build trees.
+[ -e "$DEPS/Lilu/MacKernelSDK" ] || ln -s ../MacKernelSDK "$DEPS/Lilu/MacKernelSDK"
+[ -e "$DEPS/VoodooI2C/MacKernelSDK" ] || ln -s ../MacKernelSDK "$DEPS/VoodooI2C/MacKernelSDK"
+
+# VoodooI2C embeds a prebuilt VoodooInput.kext during its build phase.
+VOODOO_INPUT_SRC="$DEPS/releases/voodoops2/payload/VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext"
+VOODOO_INPUT_DIR="$DEPS/VoodooI2C/Dependencies/VoodooInput/Release"
+if [ -d "$VOODOO_INPUT_SRC" ] && [ ! -d "$VOODOO_INPUT_DIR/VoodooInput.kext" ]; then
+  mkdir -p "$VOODOO_INPUT_DIR"
+  cp -R "$VOODOO_INPUT_SRC" "$VOODOO_INPUT_DIR/"
+fi
+
+# --- Lilu (headers + libkmod for AppleALC) ---------------------------------
+build_xcode Lilu "$DEPS/Lilu/Lilu.xcodeproj" Lilu
+rm -rf "$DEPS/AppleALC/Lilu.kext"
+cp -R "$OUT/Lilu.kext" "$DEPS/AppleALC/Lilu.kext"
+
+# --- AppleALC with our ALC289 layout --------------------------------------
+if [ -x "$ROOT/scripts/apply-audio-layout.sh" ]; then
+  "$ROOT/scripts/apply-audio-layout.sh"
+fi
+build_xcode AppleALC "$DEPS/AppleALC/AppleALC.xcodeproj" AppleALC
+
+# --- VoodooI2C + VoodooI2CHID ---------------------------------------------
+build_xcode VoodooI2C "$DEPS/VoodooI2C/VoodooI2C/VoodooI2C.xcodeproj" VoodooI2C
+# Build the in-tree satellite: it includes ../../../Dependencies/helpers.hpp.
+build_xcode VoodooI2CHID \
+  "$DEPS/VoodooI2C/VoodooI2C Satellites/VoodooI2CHID/VoodooI2CHID.xcodeproj" \
+  VoodooI2CHID
+
+# --- VoodooInjector (our personalities) -----------------------------------
+cp "$ROOT/patches/voodooinjector/Info.plist" "$DEPS/VoodooInjector/VoodooInjector/Info.plist"
+build_xcode VoodooInjector "$DEPS/VoodooInjector/VoodooInjector.xcodeproj" VoodooInjector
+
+# --- S0ixStandby (plain make + MacKernelSDK) ------------------------------
+echo "=== S0ixStandby ==="
+make -C "$DEPS/S0ixStandby" SDK="$DEPS/MacKernelSDK" -j"$J"
+rm -rf "$OUT/S0ixStandby.kext"
+cp -R "$DEPS/S0ixStandby/build/Release/S0ixStandby.kext" "$OUT/"
+
+# --- xe-toque (userspace touchscreen gestures) ----------------------------
+echo "=== xe-toque ==="
+( cd "$DEPS/Hackintosh-XPS13Plus-IrisXe-Tahoe/tools" && zsh build-xe-toque.sh )
+rm -rf "$OUT/xe-toque.app"
+cp -R "$DEPS/Hackintosh-XPS13Plus-IrisXe-Tahoe/tools/xe-toque.app" "$OUT/"
+
+echo
+echo "artifacts in $OUT:"
+find "$OUT" -maxdepth 1 \( -name '*.kext' -o -name '*.app' \) -printf '  %f\n' | sort

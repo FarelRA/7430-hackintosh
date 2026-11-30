@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Sanity checks for the ACPI pack, the config and the assembled EFI.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+EFI="$ROOT/out/EFI"
+CFG="$EFI/EFI/OC/config.plist"
+fail=0
+warn=0
+
+ok()   { echo "  ok   $*"; }
+bad()  { echo "  FAIL $*"; fail=1; }
+note() { echo "  warn $*"; warn=1; }
+
+echo "== ACPI sources =="
+if command -v iasl >/dev/null; then
+  "$ROOT/scripts/build-acpi.sh" >/dev/null || bad "iasl compile"
+  ok "all SSDTs compile"
+else
+  note "iasl not installed; skipping compile"
+fi
+
+echo "== ACPI renames vs. the local DSDT dump =="
+if [ -f "$ROOT/acpi/dsdt.dat" ]; then
+  python3 - "$ROOT" <<'PY'
+import sys, importlib.util
+root = sys.argv[1]
+spec = importlib.util.spec_from_file_location("makeefi", root + "/scripts/make-efi.py")
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+data = open(root + "/acpi/dsdt.dat", "rb").read()
+for p in m.ACPI_PATCHES:
+    if len(p["Find"]) != len(p["Replace"]):
+        print(f"  FAIL {p['Comment']}: Find/Replace length differ"); sys.exit(1)
+    n = data.count(p["Find"])
+    if p["Count"] == 0:
+        print(f"  ok   {p['Comment']}: {n} occurrence(s), count=0")
+    elif n != p["Count"]:
+        print(f"  FAIL {p['Comment']}: expected {p['Count']}, found {n}")
+        sys.exit(1)
+    else:
+        print(f"  ok   {p['Comment']}: {n} occurrence(s)")
+PY
+else
+  note "no acpi/dsdt.dat dump; cannot verify rename uniqueness"
+fi
+
+echo "== config.plist =="
+if [ -f "$CFG" ]; then
+  set +e
+  python3 - "$ROOT" "$CFG" "$EFI" <<'PY'
+import importlib.util, os, plistlib, sys
+root, cfg_path, efi = sys.argv[1], sys.argv[2], sys.argv[3]
+spec = importlib.util.spec_from_file_location("makeefi", root + "/scripts/make-efi.py")
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+d = plistlib.load(open(cfg_path, "rb"))
+acpi_dir = os.path.join(efi, "EFI", "OC", "ACPI")
+kext_dir = os.path.join(efi, "EFI", "OC", "Kexts")
+
+fail = False
+have_acpi = {a["Path"] for a in d["ACPI"]["Add"]}
+missing = [a for a in m.ACPI_ORDER if a not in have_acpi or not os.path.isfile(os.path.join(acpi_dir, a))]
+if missing:
+    fail = True
+    print(f"  FAIL ACPI files ({len(m.ACPI_ORDER) - len(missing)}/{len(m.ACPI_ORDER)})")
+    for x in missing: print("        missing:", x)
+else:
+    print(f"  ok   all {len(m.ACPI_ORDER)} ACPI files present")
+
+have_kexts = {k["BundlePath"] for k in d["Kernel"]["Add"]}
+missing = [k for k, _, _ in m.KEXTS if k not in have_kexts]
+if missing:
+    fail = True
+    print(f"  FAIL kexts ({len(m.KEXTS) - len(missing)}/{len(m.KEXTS)})")
+    for x in missing: print("        missing:", x)
+else:
+    print(f"  ok   all {len(m.KEXTS)} required kexts present")
+
+ids = {}
+dups = []
+for k in d["Kernel"]["Add"]:
+    info = os.path.join(kext_dir, k["BundlePath"], "Contents", "Info.plist")
+    if not os.path.isfile(info):
+        continue
+    ident = plistlib.load(open(info, "rb")).get("CFBundleIdentifier")
+    if ident in ids:
+        dups.append((ident, ids[ident], k["BundlePath"]))
+    ids[ident] = k["BundlePath"]
+if dups:
+    fail = True
+    for ident, a, b in dups:
+        print("  FAIL duplicate bundle id", ident, "in", a, "and", b)
+else:
+    print("  ok   no duplicate kext bundle identifiers")
+
+nv = d["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]
+if nv["csr-active-config"].hex() == "03080000":
+    print("  ok   csr-active-config 0x803")
+else:
+    fail = True
+    print("  FAIL csr-active-config is", nv["csr-active-config"].hex())
+
+serial = d["PlatformInfo"]["Generic"]["SystemSerialNumber"]
+placeholder = "GENERATE" in serial or len(serial) < 10
+if placeholder:
+    print("  warn SMBIOS serial is a placeholder; run GenSMBIOS before real use")
+elif fail:
+    print("  SMBIOS serial is set")
+
+sys.exit(1 if fail else (2 if placeholder else 0))
+PY
+  rc=$?
+  set -e
+  [ "$rc" -eq 1 ] && fail=1
+  [ "$rc" -eq 2 ] && warn=1
+else
+  note "config.plist not generated; run scripts/make-efi.py"
+fi
+
+echo "== EFI layout =="
+for f in EFI/BOOT/BOOTx64.efi EFI/OC/OpenCore.efi EFI/OC/Drivers/OpenRuntime.efi; do
+  [ -f "$EFI/$f" ] && ok "$f" || bad "missing $f"
+done
+
+echo
+if [ "$fail" -ne 0 ]; then echo "verify: FAILED"; exit 1; fi
+[ "$warn" -ne 0 ] && echo "verify: passed with warnings" || echo "verify: passed"

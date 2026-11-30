@@ -1,0 +1,39 @@
+# Notices and upstream attribution
+
+This project is a composition of upstream work. Each component keeps its own
+license and copyright.
+
+## Upstream projects
+
+| Component | Project | License |
+|---|---|---|
+| Graphics | [b00t0x/WhateverXe](https://github.com/b00t0x/WhateverXe) | BSD-3-Clause |
+| Graphics payloads | [b00t0x/WhateverXe-Graphics](https://github.com/b00t0x/WhateverXe-Graphics) | see upstream |
+| AMFI anchor | [b00t0x/AMFIAnchor](https://github.com/b00t0x/AMFIAnchor) | see upstream |
+| EFI scaffold / SSDT templates | [Aniket601/Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe) | BSD-3-Clause |
+| Audio | [acidanthera/AppleALC](https://github.com/acidanthera/AppleALC) | BSD-3-Clause |
+| Audio restore (Tahoe) | [laobamac/SimpleHDA](https://github.com/laobamac/SimpleHDA) | see upstream |
+| I2C core | [VoodooI2C/VoodooI2C](https://github.com/VoodooI2C/VoodooI2C) | GPL-2.0 |
+| I2C HID | [VoodooI2C/VoodooI2CHID](https://github.com/VoodooI2C/VoodooI2CHID) | GPL-2.0 |
+| Touch input core | [acidanthera/VoodooInput](https://github.com/acidanthera/VoodooInput) | GPL-2.0 |
+| Dual I2C-HID injector | [Qonfused/VoodooInjector](https://github.com/Qonfused/VoodooInjector) | BSD-3-Clause |
+| Sleep | [labrouss/S0ixStandby](https://github.com/labrouss/S0ixStandby) | BSD-3-Clause |
+| Touch gestures | [JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe](https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe) | see upstream (NootedGreen-derived parts are non-commercial) |
+| Wi-Fi | [laobamac/itlwm](https://github.com/laobamac/itlwm) | GPL-2.0 |
+| Bluetooth | [OpenIntelWireless/IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) | GPL-2.0 |
+| Battery EC | [averycblack/ECEnabler](https://github.com/averycblack/ECEnabler) | see upstream |
+| USB mapping | [USBToolBox](https://github.com/USBToolBox/kext) | see upstream |
+| ACPI samples | [acidanthera/OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) | BSD-3-Clause |
+
+## Notes
+
+- `SSDT-DEEPIDLE.dsl` is from S0ixStandby (BSD-3-Clause).
+- `SSDT-PLUG-ALT.dsl` is OpenCorePkg's Alder Lake sample (BSD-3-Clause).
+- `SSDT-AWAC.dsl` is derived from OpenCorePkg's `SSDT-AWAC-DISABLE.dsl`.
+- `SSDT-PNLF.dsl`, `SSDT-EC-USBX.dsl` are derived from Aniket601's
+  BSD-3-Clause templates.
+- `SSDT-7430-I2C.dsl`, `SSDT-GPI0.dsl`, `SSDT-XOSI.dsl`, the scripts, and the
+  custom ALC289 layout are original work in this repo (MIT).
+- The NootedGreen-derived parts of the JulioNectar repo are under the
+  "Thou Shalt Not Profit License 1.0" (non-commercial). This project only
+  borrows the userspace `xe-toque` tool and does not redistribute NootedGreen.

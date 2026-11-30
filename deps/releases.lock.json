@@ -1,0 +1,104 @@
+{
+  "airportitlwm-tahoe": {
+    "asset": "AirportItlwm-Tahoe-v2.4.0-RELEASE-alpha-7204c69.zip",
+    "repo": "laobamac/itlwm",
+    "sha256": "a5d098e6752592435c021aa6e8d08c64ee6aab9f2786660a6c72d7af1218fcf9",
+    "tag": "v2.4.0-alpha"
+  },
+  "amfianchor": {
+    "asset": "AMFIAnchor-0.1.2-Release.zip",
+    "repo": "b00t0x/AMFIAnchor",
+    "sha256": "7c4f416bf97e599cf9fe85347ad55a3c454e0eb9944a439a1b04ad16e8beb8bd",
+    "tag": "0.1.2"
+  },
+  "brcmpatchram": {
+    "asset": "BrcmPatchRAM-2.7.2-RELEASE.zip",
+    "repo": "acidanthera/BrcmPatchRAM",
+    "sha256": "e1c1c55347526d031a8ae2fdd1f52efa3019161e497fb38e1cfa809752f8af21",
+    "tag": "2.7.2"
+  },
+  "brightnesskeys": {
+    "asset": "BrightnessKeys-1.0.3-RELEASE.zip",
+    "repo": "acidanthera/BrightnessKeys",
+    "sha256": "c9a80f6275e39c18886087a70ba0fe615ce45f83b7afa254b74335f7a92b8544",
+    "tag": "1.0.3"
+  },
+  "cputopologyrebuild": {
+    "asset": "CpuTopologyRebuild-2.0.2-RELEASE.zip",
+    "repo": "b00t0x/CpuTopologyRebuild",
+    "sha256": "c25d07464d2c9adf120dbf13a50321ff1bdb273290a5e82235eef4740db7b911",
+    "tag": "2.0.2"
+  },
+  "cputscsync": {
+    "asset": "CpuTscSync-1.1.2-RELEASE.zip",
+    "repo": "acidanthera/CpuTscSync",
+    "sha256": "bc289f780c52015ae788827b3db8e6c2ab9f512992b3a157a4a5c15df1eb4ed3",
+    "tag": "1.1.2"
+  },
+  "ecenabler": {
+    "asset": "ECEnabler-1.0.6-RELEASE.zip",
+    "repo": "averycblack/ECEnabler",
+    "sha256": "e21149519856308c6c4c06e0917aef9e3423ff3e23b6ea77989099f4f2cf0f0a",
+    "tag": "1.0.6"
+  },
+  "intelbluetooth": {
+    "asset": "IntelBluetooth-v2.4.0.zip",
+    "repo": "OpenIntelWireless/IntelBluetoothFirmware",
+    "sha256": "78418daa11f620012fc53ba68cbd643c2642a45f2f96c594fd01aaf2bc68fe2b",
+    "tag": "v2.4.0"
+  },
+  "lilu": {
+    "asset": "Lilu-1.7.2-RELEASE.zip",
+    "repo": "acidanthera/Lilu",
+    "sha256": "53967d7dcfaab01023a33df2e969a89522f13d6654a6a56ac4711b62dabf3ab8",
+    "tag": "1.7.2"
+  },
+  "nvmefix": {
+    "asset": "NVMeFix-1.1.3-RELEASE.zip",
+    "repo": "acidanthera/NVMeFix",
+    "sha256": "e1d5657ab7ac31f69771708f7b80bf218ab9aa0b8e4c4fe6ff943983037e3dfb",
+    "tag": "1.1.3"
+  },
+  "opencore": {
+    "asset": "OpenCore-1.0.8-RELEASE.zip",
+    "repo": "acidanthera/OpenCorePkg",
+    "sha256": "2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b",
+    "tag": "1.0.8"
+  },
+  "restrictevents": {
+    "asset": "RestrictEvents-1.1.6-RELEASE.zip",
+    "repo": "acidanthera/RestrictEvents",
+    "sha256": "98170dfae195ddd28b5d95e3f040125a13ca783bcb9bd1e5b8c588e217b14ee6",
+    "tag": "1.1.6"
+  },
+  "simplehda": {
+    "asset": "SimpleHDA-Tahoe-v1.0.2-RELEASE.zip",
+    "repo": "laobamac/SimpleHDA",
+    "sha256": "4e24a54ea58bc8196c517bd415b263313512832b6e28c455b97e18490a6230f0",
+    "tag": "v1.0.2"
+  },
+  "usbtoolbox": {
+    "asset": "USBToolBox-1.2.0-RELEASE.zip",
+    "repo": "USBToolBox/kext",
+    "sha256": "c315a3a5acfd496dd97d0d19b4fbd1d487103d2fd541c5651583d4c9cebcfe07",
+    "tag": "1.2.0"
+  },
+  "virtualsmc": {
+    "asset": "VirtualSMC-1.3.8-RELEASE.zip",
+    "repo": "acidanthera/VirtualSMC",
+    "sha256": "2e29a8aaf91b4eb0bcdf5913ed17e70f5cf76531122acd4132eff7813a54de8b",
+    "tag": "1.3.8"
+  },
+  "voodoops2": {
+    "asset": "VoodooPS2Controller-2.3.7-RELEASE.zip",
+    "repo": "acidanthera/VoodooPS2",
+    "sha256": "d5483298736ba4b3b82c7203d9a46968c668fb7af732b8b22c2096deb0acf83f",
+    "tag": "2.3.7"
+  },
+  "whateverxe": {
+    "asset": "WhateverXe-0.8.6-RELEASE.zip",
+    "repo": "b00t0x/WhateverXe",
+    "sha256": "81a1adff562bd7928cbfa6501a3ca625285474421b36ef2051fee56c63a80457",
+    "tag": "0.8.6"
+  }
+}

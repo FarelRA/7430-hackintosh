@@ -1,0 +1,104 @@
+[
+  {
+    "name": "opencore",
+    "repo": "acidanthera/OpenCorePkg",
+    "tag": "1.0.8",
+    "asset": "OpenCore-1.0.8-RELEASE.zip"
+  },
+  {
+    "name": "lilu",
+    "repo": "acidanthera/Lilu",
+    "tag": "1.7.2",
+    "asset": "Lilu-1.7.2-RELEASE.zip"
+  },
+  {
+    "name": "virtualsmc",
+    "repo": "acidanthera/VirtualSMC",
+    "tag": "1.3.8",
+    "asset": "VirtualSMC-1.3.8-RELEASE.zip"
+  },
+  {
+    "name": "nvmefix",
+    "repo": "acidanthera/NVMeFix",
+    "tag": "1.1.3",
+    "asset": "NVMeFix-1.1.3-RELEASE.zip"
+  },
+  {
+    "name": "restrictevents",
+    "repo": "acidanthera/RestrictEvents",
+    "tag": "1.1.6",
+    "asset": "RestrictEvents-1.1.6-RELEASE.zip"
+  },
+  {
+    "name": "brightnesskeys",
+    "repo": "acidanthera/BrightnessKeys",
+    "tag": "1.0.3",
+    "asset": "BrightnessKeys-1.0.3-RELEASE.zip"
+  },
+  {
+    "name": "brcmpatchram",
+    "repo": "acidanthera/BrcmPatchRAM",
+    "tag": "2.7.2",
+    "asset": "BrcmPatchRAM-2.7.2-RELEASE.zip"
+  },
+  {
+    "name": "cputscsync",
+    "repo": "acidanthera/CpuTscSync",
+    "tag": "1.1.2",
+    "asset": "CpuTscSync-1.1.2-RELEASE.zip"
+  },
+  {
+    "name": "cputopologyrebuild",
+    "repo": "b00t0x/CpuTopologyRebuild",
+    "tag": "2.0.2",
+    "asset": "CpuTopologyRebuild-2.0.2-RELEASE.zip"
+  },
+  {
+    "name": "ecenabler",
+    "repo": "averycblack/ECEnabler",
+    "tag": "1.0.6",
+    "asset": "ECEnabler-1.0.6-RELEASE.zip"
+  },
+  {
+    "name": "usbtoolbox",
+    "repo": "USBToolBox/kext",
+    "tag": "1.2.0",
+    "asset": "USBToolBox-1.2.0-RELEASE.zip"
+  },
+  {
+    "name": "voodoops2",
+    "repo": "acidanthera/VoodooPS2",
+    "tag": "2.3.7",
+    "asset": "VoodooPS2Controller-2.3.7-RELEASE.zip"
+  },
+  {
+    "name": "whateverxe",
+    "repo": "b00t0x/WhateverXe",
+    "tag": "0.8.6",
+    "asset": "WhateverXe-0.8.6-RELEASE.zip"
+  },
+  {
+    "name": "amfianchor",
+    "repo": "b00t0x/AMFIAnchor",
+    "tag": "0.1.2",
+    "asset": "AMFIAnchor-0.1.2-Release.zip"
+  },
+  {
+    "name": "intelbluetooth",
+    "repo": "OpenIntelWireless/IntelBluetoothFirmware",
+    "tag": "v2.4.0",
+    "asset": "IntelBluetooth-v2.4.0.zip"
+  },
+  {
+    "name": "airportitlwm-tahoe",
+    "repo": "laobamac/itlwm",
+    "tag": "v2.4.0-alpha",
+    "asset": "AirportItlwm-Tahoe-v2.4.0-RELEASE-alpha-7204c69.zip"
+  },
+  {
+    "name": "simplehda",
+    "repo": "laobamac/SimpleHDA",
+    "tag": "v1.0.2",
+    "asset": "SimpleHDA-Tahoe-v1.0.2-RELEASE.zip"
+  }
+]
