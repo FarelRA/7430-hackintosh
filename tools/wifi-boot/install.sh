@@ -1,8 +1,10 @@
-#!/bin/sh
-# sudo sh tools/wifi-boot/install.sh
-set -eu
+#!/usr/bin/env bash
+# Install the one-shot Wi-Fi boot watchdog as a LaunchDaemon.
+# Run with sudo on macOS after the EFI boots; uninstall.sh removes it.
+set -euo pipefail
+
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo" >&2; exit 1; }
-D=$(cd "$(dirname "$0")" && pwd)
+D="$(cd "$(dirname "$0")" && pwd)"
 P=/Library/LaunchDaemons/local.wifi-boot.plist
 mkdir -p /usr/local/libexec
 install -m 755 "$D/wifi-boot.sh" /usr/local/libexec/wifi-boot.sh

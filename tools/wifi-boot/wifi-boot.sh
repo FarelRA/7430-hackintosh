@@ -1,8 +1,8 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # One-shot per boot: if ForbiddenItlwm never logs SSM_EVENT_FW_LOADED
 # (upstream issue #20), the firmware is not ALIVE and Wi-Fi does not scan
 # until it is toggled. Wait up to 240 s, then toggle en0 at most twice.
-set -u
+set -euo pipefail
 
 IF=${WIFI_IF:-en0}
 LOG=${WIFI_LOG:-/var/log/wifi-boot.log}

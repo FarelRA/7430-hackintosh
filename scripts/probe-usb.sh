@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Show the live xHCI port state of this Linux host, so usb/ports.json can be
-# checked against reality. Plug one device at a time into a physical port and
-# the port that flips to CCS/PED is the one that connector uses.
+# Show live xHCI port state on Linux, to check src/usb/ports.json against
+# this machine. Plug one device into a physical port at a time; the port
+# that flips to CCS/PED is the one that connector uses.
 set -euo pipefail
 
 DBG=/sys/kernel/debug/usb/xhci
@@ -49,7 +49,7 @@ lsusb -t
 
 cat <<'EOF'
 
-Expected on this machine (usb/ports.json):
+Expected on this machine (src/usb/ports.json):
   00:14.0  6 = webcam, 8 = BCM58200, 10 = AX211 Bluetooth
            3 = USB-A 3.2 Gen 1 (verify: plug a stick into the USB-A port)
   00:0d.0  1/2/3 = the two USB-C ports

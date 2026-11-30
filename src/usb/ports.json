@@ -1,7 +1,7 @@
 {
   "_comment": [
     "USB map for the Latitude 7430 2-in-1, read from this machine's ACPI namespace",
-    "and its live xHCI port registers (see usb/README.md). Port numbers are the",
+    "and its live xHCI port registers (see docs/DESIGN.md). Port numbers are the",
     "xHCI hardware port indexes that macOS enumerates once USBToolBox removes the",
     "firmware's port definitions.",
     "",

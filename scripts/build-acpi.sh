@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Compile every SSDT in acpi/src to acpi/aml. Needs acpica's `iasl`.
+# Compile the SSDT sources in src/acpi into out/acpi/*.aml.
+# Run after fetching acpica (`iasl`); make-efi.py consumes the output.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC="$ROOT/acpi/src"
-OUT="$ROOT/acpi/aml"
+SRC="$ROOT/src/acpi"
+OUT="$ROOT/out/acpi"
 
 command -v iasl >/dev/null || { echo "iasl not found (install acpica)"; exit 1; }
 mkdir -p "$OUT"

@@ -6,7 +6,7 @@
 	<string>local.wifi-boot</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/bin/sh</string>
+		<string>/bin/bash</string>
 		<string>/usr/local/libexec/wifi-boot.sh</string>
 	</array>
 	<key>RunAtLoad</key>

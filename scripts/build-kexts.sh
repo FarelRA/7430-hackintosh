@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Build every kext in the EFI from source, at the pinned commit (the tip of
-# each upstream default branch). macOS only (xcrun / xcodebuild).
-#
-# No release fallbacks: if a kext is missing from out/kexts, the EFI
-# assembly fails. Fix the build, not the fallback.
+# Build every EFI kext from the pinned source commits in deps/sources.lock.
+# macOS only (needs xcodebuild/xcrun); run after ./scripts/fetch-deps.sh.
+# No release fallbacks: a failed build leaves out/kexts incomplete on purpose.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,11 +28,17 @@ build_xcode() {
   xcodebuild -project "$project" -target "$target" \
     -configuration Release -arch x86_64 -jobs "$J" \
     SYMROOT="$DD/$name" OBJROOT="$DD/$name/obj" \
+    CONFIGURATION_BUILD_DIR="$DD/$name/Release" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
     build
-  local kext
-  kext="$(find "$DD/$name" -maxdepth 5 -type d -name "$target.kext" | head -n 1)"
-  [ -n "$kext" ] || die "no $target.kext produced under $DD/$name"
+  local kext project_dir
+  kext="$(find "$DD/$name" -maxdepth 5 -type d -name "$target.kext" -print -quit)"
+  if [ -z "$kext" ]; then
+    # Some projects (SimpleHDA) hardcode their own build directory.
+    project_dir="$(dirname "$project")"
+    kext="$(find "$project_dir" -maxdepth 4 -type d -name "$target.kext" -print -quit)"
+  fi
+  [ -n "$kext" ] || die "no $target.kext produced under $DD/$name or $project_dir"
   rm -rf "$OUT/$target.kext"
   cp -R "$kext" "$OUT/"
 }
@@ -83,7 +87,7 @@ build_xcode USBToolBox "$DEPS/USBToolBox/USBToolBox.xcodeproj" USBToolBox
 PS2="$DEPS/VoodooPS2"
 if ! grep -q 'shutfixSaveFirmwareState' "$PS2/VoodooPS2Controller/VoodooPS2Controller.cpp"; then
   echo "  applying VoodooPS2 shutfix"
-  git -C "$PS2" apply --whitespace=nowarn "$ROOT/patches/voodoops2-shutfix.patch" || \
+  git -C "$PS2" apply --whitespace=nowarn "$ROOT/src/patches/voodoops2-shutfix.patch" || \
     die "VoodooPS2 shutfix does not apply"
 fi
 build_xcode VoodooPS2 "$PS2/VoodooPS2Controller.xcodeproj" VoodooPS2Controller
@@ -130,7 +134,7 @@ rm -rf "$OUT/VoodooI2C.kext/Contents/PlugIns/VoodooInput.kext"
 rm -rf "$OUT/VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext"
 
 # --- VoodooInjector (ALPS + Wacom personalities) -------------------------
-cp "$ROOT/patches/voodooinjector/Info.plist" "$DEPS/VoodooInjector/VoodooInjector/Info.plist"
+cp "$ROOT/src/patches/voodooinjector/Info.plist" "$DEPS/VoodooInjector/VoodooInjector/Info.plist"
 build_xcode VoodooInjector "$DEPS/VoodooInjector/VoodooInjector.xcodeproj" VoodooInjector
 python3 - "$OUT/VoodooInjector.kext/Contents/Info.plist" <<'PY'
 import os, plistlib, sys
@@ -183,9 +187,9 @@ mkdir -p "$DDV_DEPS"
 ln -sfn "$DEPS/MacKernelSDK" "$DDV_DEPS/MacKernelSDK"
 ln -sfn "$DEPS/Lilu" "$DDV_DEPS/Lilu"
 ln -sfn "$DEPS/VirtualSMC" "$DDV_DEPS/VirtualSMC"
-DEPS="$DDV_DEPS" zsh "$ROOT/kexts/SMCDellDDV-src/build.sh"
+DEPS="$DDV_DEPS" zsh "$ROOT/src/kexts/SMCDellDDV-src/build.sh"
 rm -rf "$OUT/SMCDellDDV.kext"
-cp -R "$ROOT/kexts/SMCDellDDV-src/build/SMCDellDDV.kext" "$OUT/"
+cp -R "$ROOT/src/kexts/SMCDellDDV-src/build/SMCDellDDV.kext" "$OUT/"
 
 # --- AMFIAnchor + codeless injector --------------------------------------
 echo "=== AMFIAnchor ==="
@@ -199,7 +203,7 @@ cp -R "$DEPS/AMFIAnchor/Injectors/AMFIAnchorInjector.kext" "$OUT/"
 WEX="$DEPS/WhateverXe"
 if ! grep -q 'wex-s0-csb-resync' "$WEX/WhateverXe/kern_xe.cpp"; then
   echo "  applying WhateverXe csb-resync patch"
-  git -C "$WEX" apply --whitespace=nowarn "$ROOT/patches/whateverxe-csb-resync.patch" || \
+  git -C "$WEX" apply --whitespace=nowarn "$ROOT/src/patches/whateverxe-csb-resync.patch" || \
     die "WhateverXe csb-resync patch does not apply"
 fi
 echo "=== WhateverXe (patched) ==="

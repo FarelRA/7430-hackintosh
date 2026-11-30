@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build UTBMap.kext from usb/ports.json.
+"""Build UTBMap.kext from src/usb/ports.json.
 
 USBToolBox's kext removes the firmware's ACPI port definitions and then
 injects the map below, so the `port` numbers here are the xHCI hardware port
@@ -16,7 +16,7 @@ import plistlib
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SPEC = os.path.join(ROOT, "usb", "ports.json")
+SPEC = os.path.join(ROOT, "src", "usb", "ports.json")
 OUT = os.path.join(ROOT, "out", "kexts", "UTBMap.kext", "Contents")
 
 # USBToolBox physical port types (Scripts/shared.py in USBToolBox/tool).

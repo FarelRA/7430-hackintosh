@@ -4,7 +4,7 @@
  * The DSDT's GPI0._STA returns 0x08 (present but not enabled/decoding) when
  * GPHD == 1, which hides the controller from VoodooGPIO.  Force 0x0F on macOS.
  *
- * Requires the OpenCore rename GPI0 _STA -> XSTA (see acpi/README.md).
+ * Requires the OpenCore rename GPI0 _STA -> XSTA (see docs/DESIGN.md).
  */
 DefinitionBlock ("", "SSDT", 2, "7430", "GPI0", 0x00000000)
 {

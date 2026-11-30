@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Copy the 7430 ALC289 layout into AppleALC and register layout-id 143.
+# Copy src/audio/{layout,Platforms}143.xml into the fetched AppleALC tree
+# and register layout-id 143. Called by build-kexts.sh before AppleALC builds.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="$ROOT/vendor/AppleALC/Resources/ALC289"
 [ -d "$DEST" ] || { echo "AppleALC not fetched"; exit 1; }
 
-cp "$ROOT/audio/ALC289/layout143.xml" "$DEST/"
-cp "$ROOT/audio/ALC289/Platforms143.xml" "$DEST/"
+cp "$ROOT/src/audio/layout143.xml" "$DEST/"
+cp "$ROOT/src/audio/Platforms143.xml" "$DEST/"
 
 python3 - "$DEST/Info.plist" <<'PY'
 import plistlib, sys

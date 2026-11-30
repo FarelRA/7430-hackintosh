@@ -15,7 +15,7 @@
  * _CRS returns the GpioInt template (SBFG) instead of the dummy APIC one
  * (SBFI) whenever the firmware reports TPLM/TPDM == 0.
  *
- * Requires OpenCore ACPI renames (see acpi/README.md):
+ * Requires OpenCore ACPI renames (see docs/DESIGN.md):
  *   TPD0 _INI -> XINI, TPD0 _STA -> XSTA
  *   TPL0 _INI -> XINI, TPL0 _STA -> XSTA
  */
