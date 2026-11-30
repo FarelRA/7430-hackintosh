@@ -319,3 +319,30 @@ The following supersede the USB parts of §5/WP1 and WP4.
    derives `ROM` from the AX211 MAC; `make-efi.py --smbios-file` consumes it.
    `MacBookPro16,2` is confirmed by both reference EFIs.
 
+## 12. Amendments after the full cross-check (2026-11-30, final)
+
+Reference A is [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
+(i7-1265U, `46A8`, 26.7.1). `docs/COMPARISON.md` has the full table.
+
+1. **Wi-Fi is ForbiddenItlwm 0.7.0-beta.1 + BTLEAdvFixup 0.9.9**, not
+   AirportItlwm. AirDrop/AWDL work; `-btleadv` plus the new defaults are
+   enough. `IntelBTPatcher` is removed because it hooks the same function as
+   BTLEAdvFixup.
+2. **Everything is compiled from the tip of its default branch**, not the last
+   tag. That is what Reference A runs (Lilu 1.7.3, VoodooPS2 2.3.8,
+   IntelBluetoothFirmware 2.5.1, …). `deps/sources.lock` pins the commits;
+   `fetch-deps.sh --latest` moves them.
+3. **VoodooGPIO TigerLake-LP `start()` bug** (`VoodooGPIO::start` instead of
+   `VoodooGPIOIntel::start`) leaves `INTC1055` without interrupts. Patched at
+   build time; without it the touch stack can only poll.
+4. **VoodooPS2 shutfix** is applied so the internal keyboard survives a warm
+   restart from macOS on Dell's EC-emulated 8042.
+5. **WhateverXe is built from 0.8.6 + brandonedley's csb-resync patch**, so
+   `-wex-s0-csb-resync` exists. Stock 0.8.6 has no such boot-arg.
+6. **Sleep needs the Ice Lake CPUID spoof.** Without it XCPM stops at C6,
+   the package stays at PC6 and S0ix is 0 %. With it: PC10 97–99 %.
+7. **S0ixStandby is v0.6.1**, newer than either reference (0.5.19).
+8. **Kept deliberately:** our own ACPI (no Olarila DSDT replacement), AppleALC
+   layout 143 + SimpleHDA (VoodooHDA is the fallback), VoodooInjector (ALPS,
+   not Synaptics/VoodooRMI), CpuTopologyRebuild, SIP `0x803`.
+

@@ -14,6 +14,7 @@ Output: out/EFI/  (ESP root, i.e. out/EFI/EFI/BOOT/BOOTx64.efi)
 from __future__ import annotations
 
 import argparse
+import base64
 import glob
 import hashlib
 import os
@@ -54,10 +55,12 @@ KEXTS = [
     ("XHCI-unsupported.kext", "", ""),
     ("USBToolBox.kext", "", ""),
     ("UTBMap.kext", "", ""),
-    ("AirportItlwm.kext", "25.0.0", ""),
+    ("ForbiddenItlwm.kext", "25.0.0", ""),
     ("IntelBluetoothFirmware.kext", "", ""),
-    ("IntelBTPatcher.kext", "", ""),
-    ("BlueToolFixup.kext", "", ""),
+    # BTLEAdvFixup replaces IntelBTPatcher: both hook the same function and
+    # Lilu panics if two plugins do. Do not ship IntelBTPatcher alongside it.
+    ("BTLEAdvFixup.kext", "25.0.0", ""),
+    ("BlueToolFixup.kext", "21.0.0", ""),
     ("BrightnessKeys.kext", "", ""),
     ("S0ixStandby.kext", "", ""),
 ]
@@ -128,6 +131,11 @@ AUDIO_PATH = "PciRoot(0x0)/Pci(0x1F,0x3)"
 AUDIO_LAYOUT = 143
 
 STOLEN_MEM_60MB = bytes.fromhex("0000C003")
+
+# Ice Lake-U (family 6, model 0x7E) as MacBookPro16,2 reports it. Used to
+# unlock PC10/S0ix on Alder Lake; see docs/SLEEP.md.
+ICE_LAKE_CPUID = base64.b64decode("5QYHAAAAgAAAAAAAAAAAAA==")
+CPUID_MASK = base64.b64decode("/////wAA/wAAAAAAAAAAAA==")
 
 
 def sha256(path: str) -> str:
@@ -377,12 +385,22 @@ def main() -> int:
 
     nvram = cfg["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]
     nvram["boot-args"] = (
-        "-v keepsyms=1 debug=0x100 "
+        "-v keepsyms=1 debug=0x100 npci=0x2000 "
         "-allow3d -disablegfxfirmware -igfxdvmt "
-        "-wex-s0-csb-resync "
+        "-wex-s0-csb-resync -s0ixnogpureset -s0ixecwake "
+        "-btleadv -itlawdlnocoexmulti itlwm_he=1 "
         f"alcid={AUDIO_LAYOUT}"
     )
     nvram["csr-active-config"] = (0x803).to_bytes(4, "little")
+
+    # macOS has no Alder Lake support, so XCPM parks at core C6 and package
+    # C-state never leaves PC6 -> S0ix never happens. Report the Ice Lake-U
+    # CPUID that MacBookPro16,2 itself uses; the reference 1265U build gets
+    # PC10 at 97-99% with this. CPUID leaf 0x1A (hybrid topology) is not
+    # masked, so CpuTopologyRebuild still sees the P/E cores.
+    emulate = cfg["Kernel"].setdefault("Emulate", {})
+    emulate["Cpuid1Data"] = ICE_LAKE_CPUID
+    emulate["Cpuid1Mask"] = CPUID_MASK
 
     generic = cfg["PlatformInfo"]["Generic"]
     generic["SystemProductName"] = "MacBookPro16,2"

@@ -113,6 +113,37 @@ else:
     fail = True
     print("  FAIL csr-active-config is", nv["csr-active-config"].hex())
 
+ba = nv.get("boot-args", "")
+required_flags = [
+    "-allow3d", "-disablegfxfirmware", "-igfxdvmt", "-wex-s0-csb-resync",
+    "-s0ixnogpureset", "-s0ixecwake", "-btleadv", "itlwm_he=1",
+    "npci=0x2000",
+]
+missing_flags = [f for f in required_flags if f not in ba]
+if missing_flags:
+    fail = True
+    print("  FAIL boot-args missing:", " ".join(missing_flags))
+else:
+    print("  ok   boot-args carry the WEX / S0ix / Wi-Fi flags")
+
+if d["Kernel"].get("Emulate", {}).get("Cpuid1Data") == m.ICE_LAKE_CPUID:
+    print("  ok   Ice Lake CPUID spoof for PC10/S0ix")
+else:
+    fail = True
+    print("  FAIL Ice Lake CPUID spoof is not set (S0ix stays at PC6)")
+
+if "ForbiddenItlwm.kext" in have_kexts and "BTLEAdvFixup.kext" in have_kexts:
+    print("  ok   ForbiddenItlwm + BTLEAdvFixup")
+else:
+    fail = True
+    print("  FAIL ForbiddenItlwm/BTLEAdvFixup missing")
+if "AirportItlwm.kext" in have_kexts:
+    fail = True
+    print("  FAIL AirportItlwm and ForbiddenItlwm must not be loaded together")
+if "IntelBTPatcher.kext" in have_kexts:
+    fail = True
+    print("  FAIL IntelBTPatcher hooks the same function as BTLEAdvFixup")
+
 if d["Kernel"]["Quirks"].get("XhciPortLimit") is False:
     print("  ok   XhciPortLimit is off (map is under 15 ports)")
 else:

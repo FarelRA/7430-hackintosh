@@ -35,6 +35,22 @@ the basic framebuffer; you can still install a different WEX/Graphics pair.
 If the screen goes dark during boot, try `-wex-edp-keep` (Tiger Lake only) or
 the previous WEX release (0.8.5 / 0.8.3).
 
+## Wi-Fi regression
+
+- Restore `AirportItlwm.kext` (keep it on the backup EFI) and drop `-btleadv`
+  from `boot-args`. Remove `ForbiddenItlwm.kext` and `BTLEAdvFixup.kext`,
+  and put `IntelBTPatcher.kext` back **only** if BTLEAdvFixup is gone.
+- `-itlawdloff` disables AirDrop and keeps normal Wi-Fi, without swapping
+  kexts.
+- Wi-Fi not scanning after boot is upstream issue #20: toggle Wi-Fi once.
+
+## Sleep / CPUID regression
+
+- Clear `Kernel > Emulate > Cpuid1Data` and `Cpuid1Mask` to go back to the
+  native Alder Lake CPUID. S0ix drops to 0 % but the machine boots normally.
+- Drop `-s0ixnogpureset -s0ixecwake` and remove `S0ixStandby.kext` +
+  `SSDT-DEEPIDLE.aml` if sleep misbehaves.
+
 ## Audio regression
 
 Set `alcid=13` (or `93`) instead of `143`. If `SimpleHDA` is the problem, add

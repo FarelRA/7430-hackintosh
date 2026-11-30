@@ -80,9 +80,16 @@ system_profiler SPBluetoothDataType
 
 | Check | Expected |
 |---|---|
-| Wi-Fi | AX211 seen, WPA2/WPA2-WPA3 connect, 5 GHz |
-| AirDrop/AWDL | may be limited on AirportItlwm |
-| Bluetooth | AX211 appears, mouse/keyboard pair |
+| Wi-Fi | AX211 seen, WPA2/WPA3 connect, 5 GHz, `itlwm_he=1` (Wi-Fi 6) |
+| Throughput | ~300+ Mbps down on 5 GHz with `-itlawdlnocoexmulti` |
+| AirDrop | Mac ↔ iPhone, 1–4 s to connect; Handoff/Universal Clipboard |
+| AWDL | `ifconfig awdl0` exists, `ItlwmAWDLBuildCheck` in ioreg |
+| BTLEAdvFixup | loaded, `-btleadv` in boot-args, no panic at boot |
+| Bluetooth | AX211 appears, mouse/keyboard/TWS pair |
+| Boot stall | if Wi-Fi never scans, toggle it once — upstream issue #20 |
+
+If AirDrop fails after a macOS update, boot once without `-btleadv` before
+updating, then re-enable it.
 
 ## Power / sleep
 
@@ -94,9 +101,11 @@ pmset sleepnow
 
 | Check | Expected |
 |---|---|
+| CPUID spoof | `sysctl -n machdep.cpu.model` reports 126 (Ice Lake), 10 cores / 12 threads |
+| Package C-state | PC10 > 90 % at idle (`s0ix-status.sh`) |
 | Sleep | enters sleep, fan stops |
 | Wake | power button; lid if possible |
-| GPU after wake | Metal still works, no panic |
+| GPU after wake | Metal still works, no panic, no GT reset |
 | Battery | percentage + time remaining (ECEnabler + SMCBatteryManager) |
 | Idle power | `powermetrics --samplers cpu_power` sane |
 

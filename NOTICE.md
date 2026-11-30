@@ -19,8 +19,9 @@ license and copyright.
 | Dual I2C-HID injector | [Qonfused/VoodooInjector](https://github.com/Qonfused/VoodooInjector) | BSD-3-Clause |
 | Sleep | [labrouss/S0ixStandby](https://github.com/labrouss/S0ixStandby) | BSD-3-Clause |
 | Touch gestures | [JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe](https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe) | see upstream (NootedGreen-derived parts are non-commercial) |
-| Wi-Fi | [laobamac/itlwm](https://github.com/laobamac/itlwm) | GPL-2.0 |
+| Wi-Fi + AirDrop | [retropineaple/ForbiddenItlwm](https://github.com/retropineaple/ForbiddenItlwm) | see upstream |
 | Bluetooth | [OpenIntelWireless/IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) | GPL-2.0 |
+| VirtualSMC | [acidanthera/VirtualSMC](https://github.com/acidanthera/VirtualSMC) | BSD-3-Clause |
 | Battery EC | [averycblack/ECEnabler](https://github.com/averycblack/ECEnabler) | see upstream |
 | USB mapping | [USBToolBox](https://github.com/USBToolBox/kext) | see upstream |
 | ACPI samples | [acidanthera/OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) | BSD-3-Clause |
@@ -34,6 +35,13 @@ license and copyright.
   BSD-3-Clause templates.
 - `SSDT-7430-I2C.dsl`, `SSDT-GPI0.dsl`, `SSDT-XOSI.dsl`, the scripts, and the
   custom ALC289 layout are original work in this repo (MIT).
+- `patches/whateverxe-csb-resync.patch` is Brandon Edley's (brandonedley)
+  `-wex-s0-csb-resync` work (WEX #203, commit a854010), applied to
+  WhateverXe 0.8.6 (BSD-3-Clause).
+- `patches/voodoops2-shutfix.patch` and the VoodooGPIO TigerLake-LP
+  `start()` fix come from
+  [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
+  (see `docs/COMPARISON.md`). VoodooPS2 and VoodooGPIO are GPL-2.0.
 - `kexts/XHCI-unsupported.kext` is our own codeless injector. Its
   `AppleUSBXHCISPT` personality follows the naming and probe settings
   popularised by RehabMan's GPL-2.0 `XHCI-unsupported` kext, but only the

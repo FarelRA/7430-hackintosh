@@ -19,18 +19,25 @@ Aniket601/Universal-AlderLake-IrisXe, BSD-3-Clause).
 ## Boot arguments
 
 ```text
--v keepsyms=1 debug=0x100
+-v keepsyms=1 debug=0x100 npci=0x2000
 -allow3d -disablegfxfirmware -igfxdvmt
--wex-s0-csb-resync
+-wex-s0-csb-resync -s0ixnogpureset -s0ixecwake
+-btleadv -itlawdlnocoexmulti itlwm_he=1
 alcid=143
 ```
 
 | Argument | Why |
 |---|---|
+| `npci=0x2000` | avoids the PCI configuration hang seen on this board |
 | `-allow3d` | WEX 3D acceleration |
 | `-disablegfxfirmware` | required on this GPU (GuC load fails otherwise) |
 | `-igfxdvmt` | DVMT is fixed at 60 MB on this Dell |
-| `-wex-s0-csb-resync` | sleep/resume with WEX |
+| `-wex-s0-csb-resync` | keeps GPU CSB state across Deep Idle (needs the patched WEX we build) |
+| `-s0ixnogpureset` | let the retained CSB survive; pair with the WEX patch |
+| `-s0ixecwake` | keep the EC GPE armed so EC events can wake |
+| `-btleadv` | BTLEAdvFixup: Bluetooth LE advertising for AirDrop |
+| `-itlawdlnocoexmulti` | AirDrop shares the radio channel by default; this restores ~345 Mbps download |
+| `itlwm_he=1` | Wi-Fi 6 on ForbiddenItlwm |
 | `alcid=143` | our custom ALC289 layout (fallback 13, then 93) |
 
 Add `-vi2c-force-polling` **only** if the trackpad/touchscreen do not get
@@ -83,6 +90,10 @@ address, which `personalize.sh` reads automatically.
 6. `VoodooPS2Controller` (+ `VoodooPS2Keyboard` only; do not load its embedded VoodooInput).
 7. `XHCI-unsupported` (claims `8086:51ed`), then `USBToolBox` + `UTBMap`.
    `UTBMap` must come after `USBToolBox`; it links against it.
-8. `AirportItlwm`, Intel Bluetooth stack, `S0ixStandby`.
+8. `ForbiddenItlwm`, then `IntelBluetoothFirmware`, `BTLEAdvFixup`,
+   `BlueToolFixup`, `S0ixStandby`.
+
+`BTLEAdvFixup` replaces `IntelBTPatcher` (same hook; Lilu panics if both
+load). Do not load `AirportItlwm` next to `ForbiddenItlwm`.
 
 Never enable `WhateverGreen` together with `WhateverXe`.

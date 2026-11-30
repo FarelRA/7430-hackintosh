@@ -33,11 +33,19 @@ projects instead of forking one.
 | Input | [VoodooI2C](https://github.com/VoodooI2C/VoodooI2C) + [VoodooI2CHID](https://github.com/VoodooI2C/VoodooI2CHID) + [VoodooInjector](https://github.com/Qonfused/VoodooInjector) | ALPS trackpad + Wacom touchscreen |
 | Audio | [AppleALC](https://github.com/acidanthera/AppleALC) | custom ALC289 layout |
 | Audio restore | [SimpleHDA](https://github.com/laobamac/SimpleHDA) | brings AppleHDA back on Tahoe 26 |
-| Wi-Fi | [AirportItlwm-Tahoe](https://github.com/laobamac/itlwm) | AX211 native Wi-Fi |
-| Bluetooth | [IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) | AX211 Bluetooth |
+| Wi-Fi | [ForbiddenItlwm](https://github.com/retropineaple/ForbiddenItlwm) | AX211 Wi-Fi 6 + AirDrop/AWDL |
+| Bluetooth | [IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) + BTLEAdvFixup | AX211 Bluetooth + BLE advertising |
 | USB | [USBToolBox](https://github.com/USBToolBox/kext) + **our map** | 15-port map, ADL-P PCH `51ed` binding |
 | Sleep | [S0ixStandby](https://github.com/labrouss/S0ixStandby) | Deep Idle sleep |
 | Touch tools | [xe-toque](https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe) | touchscreen gestures |
+
+Most kexts are compiled from the **tip of each upstream default branch**
+(pinned by commit in `deps/sources.lock`), not from the last tagged release:
+Lilu, VirtualSMC, NVMeFix, RestrictEvents, BlueToolFixup, VoodooPS2,
+VoodooInput, VoodooI2C, AppleALC, IntelBluetoothFirmware and WhateverXe.
+`./scripts/fetch-deps.sh --latest` moves every pin forward.
+[`docs/COMPARISON.md`](docs/COMPARISON.md) records the cross-check against the
+two other published 7430 EFIs.
 
 ## Quick start
 
@@ -69,12 +77,32 @@ acpi/src/        SSDT sources compiled by iasl
 audio/           custom ALC289 AppleALC layout
 kexts/           static codeless kexts (XHCI-unsupported)
 usb/             USB port map, source for UTBMap.kext
-patches/         VoodooInjector Info.plist overlay
+patches/         VoodooInjector plist, VoodooPS2 and WhateverXe patches
 scripts/         fetch / build / assemble / verify
 deps/            pinned source commits + release hashes
 config/          config.plist template + boot args
-docs/            plan, build, testing and rollback notes
+docs/            plan, build, testing, rollback, comparison
 ```
+
+## Reference builds
+
+This stack was cross-checked file-by-file against the two published Latitude
+7430 EFIs. Read them yourself:
+
+- **[iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)**
+  — the primary reference: i7-1265U, Iris Xe `46A8`, macOS Tahoe 26.7.1
+  (25G241), BIOS 1.41.0. Same SKU as this machine, with full docs on
+  [kexts](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/KEXTS.md),
+  [ACPI](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/ACPI.md),
+  [boot-args](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/BOOT-ARGS.md)
+  and [sleep](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/SLEEP.md).
+- **[NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI)**
+  — i7-1270P, Iris Xe `46A6`, Tahoe 26.7.3; its
+  [`UTBMap.kext`](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI/blob/main/EFI/OC/Kexts/UTBMap.kext/Contents/Info.plist)
+  and AppleALC + SimpleHDA path were checked against ours.
+
+What was adopted and what was kept is in
+[`docs/COMPARISON.md`](docs/COMPARISON.md).
 
 ## Safety
 
