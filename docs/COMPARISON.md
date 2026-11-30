@@ -1,4 +1,7 @@
-# Cross-check against the published Latitude 7430 EFIs
+# Comparison with published Latitude 7430 EFIs
+
+The decision log for the two other 7430 EFIs. Start at the
+[README](../README.md); the resulting design is in [DESIGN](DESIGN.md).
 
 Two other 7430 EFIs exist. Both were read file-by-file on 2026-11-30 and
 every choice was ruled on. This page is the decision log.
@@ -59,7 +62,7 @@ applied at build time; the build fails if it does not match.
 ### Input: VoodooPS2 shutfix
 On Dell's EC-emulated 8042 a warm restart from macOS leaves the controller in
 macOS's state: the keyboard is dead in the BIOS/picker until a cold boot.
-`patches/voodoops2-shutfix.patch` hands the 8042 back in firmware state.
+`src/patches/voodoops2-shutfix.patch` hands the 8042 back in firmware state.
 
 ### Sleep: CPUID spoof + WEX csb-resync
 Without an Ice Lake CPUID, XCPM stops at core C6, the package stays at PC6 and
@@ -70,7 +73,7 @@ S0ix residency is 0 %. With it the same machine reports PC10 97–99 % and
   masked, so hybrid topology stays real.
 - `-s0ixnogpureset`, `npci=0x2000`.
 - **WhateverXe 0.8.6 has no `-wex-s0-csb-resync`.** We build 0.8.6 +
-  `patches/whateverxe-csb-resync.patch` (brandonedley, WEX #203) and assert
+  `src/patches/whateverxe-csb-resync.patch` (brandonedley, WEX #203) and assert
   the string is in the binary.
 
 ### P/E scheduling: IntelHybridCores
@@ -82,7 +85,7 @@ Adopted; `CpuTopologyRebuild` is gone.
 Stock `SMCDellSensors` exposes no fan RPM on this generation. Reference A's
 `SMCDellDDV` is a read-only VirtualSMC plugin that reads Dell WMI
 `\_SB.AMWV.WMDV` (`F0Ac`, `TA0P`, `TA1P`, `TMA1`, `TZ0C`, `TZ1C`) on its own
-workloop. Source vendored in `kexts/SMCDellDDV-src/` and built in CI.
+workloop. Source vendored in `src/kexts/SMCDellDDV-src/` and built in CI.
 
 ### DeviceProperties (merged)
 Their `PciRoot(0x0)/Pci(0x17,0x0)` → `compatible = pci8086,a182` (ISH) and

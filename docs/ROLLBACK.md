@@ -1,5 +1,9 @@
 # Rollback
 
+How to recover when a change breaks boot, graphics, sleep or a device. Start at
+the [README](../README.md); quick symptom-based fixes are in
+[TROUBLESHOOTING](TROUBLESHOOTING.md).
+
 The risky pieces are graphics, sleep and ACPI. Keep a recovery path for each.
 
 ## Golden rules
@@ -48,9 +52,12 @@ the previous WEX release (0.8.5 / 0.8.3).
 
 - Clear `Kernel > Emulate > Cpuid1Data` and `Cpuid1Mask` to go back to the
   native Alder Lake CPUID. S0ix drops to 0 % but the machine boots normally.
-- Drop `-s0ixnogpureset` and remove `S0ixStandby.kext` + `SSDT-DEEPIDLE.aml`
-  if sleep misbehaves.
+- Remove `SSDT-DEEPIDLE.aml` and `S0ixStandby.kext`; set
+  `pmset -a hibernatemode 0 standby 0`.
+- Keep `-wex-s0-csb-resync` out until sleep is stable.
 - If lid wake fails, add `-s0ixecwake` (EC GPE) before touching the SSDT.
+- If the machine hangs on wake, boot with `-s0ixnogpureset` for one cycle and
+  collect `sudo dmesg` / `pmset -g log`.
 
 ## Audio regression
 
@@ -73,15 +80,7 @@ on Tahoe, so audio will be silent without it.
 - If USB is gone entirely, check `XHCI-unsupported.kext` is enabled: the PCH
   controller `8086:51ed` needs it or macOS never binds `AppleUSBXHCI`.
 - A single dead connector means a wrong port number: revert
-  `usb/ports.json`, rebuild, and re-check with `scripts/probe-usb.sh`.
-
-## Sleep regression
-
-- Remove `SSDT-DEEPIDLE.aml` and `S0ixStandby.kext`; set
-  `pmset -a hibernatemode 0 standby 0`.
-- Keep `-wex-s0-csb-resync` out until sleep is stable.
-- If the machine hangs on wake, boot with `-s0ixnogpureset` for one cycle and
-  collect `sudo dmesg` / `pmset -g log`.
+  `src/usb/ports.json`, rebuild, and re-check with `scripts/probe-usb.sh`.
 
 ## ACPI regression
 
@@ -93,7 +92,7 @@ update. Re-run:
 ```
 
 and re-dump the DSDT if the byte patterns changed (`acpi/dsdt.dat` is local and
-gitignored).
+gitignored). The patch table is in [DESIGN](DESIGN.md#opencore-acpi--patch-entries).
 
 ## Full reset
 

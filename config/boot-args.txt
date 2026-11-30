@@ -1,1 +1,0 @@
--v keepsyms=1 debug=0x100 -allow3d -disablegfxfirmware -igfxdvmt -wex-s0-csb-resync alcid=143

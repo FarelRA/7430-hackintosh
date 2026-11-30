@@ -1,4 +1,7 @@
-# BIOS settings (Latitude 7430)
+# BIOS settings
+
+The firmware options this EFI assumes. Start at the [README](../README.md);
+install steps are in [INSTALL](INSTALL.md).
 
 F2 at the Dell logo for setup, F12 for the one-time boot menu. These are the
 settings this EFI assumes; two of them (C-States, Lid Switch) look exactly

@@ -1,0 +1,379 @@
+# Design
+
+Why this stack is put together the way it is. Start at the [README](../README.md);
+day-to-day build and boot steps live in [INSTALL.md](INSTALL.md).
+
+## Target hardware
+
+This is a single machine, not a generic preset. Everything below was read from
+its own DSDT, codec dump and port registers.
+
+| Component | Value |
+|---|---|
+| Model | Dell Latitude 7430 2-in-1 (chassis type 31) |
+| Board / SKU | `0G8YFK` A00 / `0B0C` |
+| CPU | Intel Core i7-1265U (6P + 8E, 12 threads) |
+| iGPU | Intel Iris Xe `8086:46A8` rev `0x0C`, 96 EU |
+| RAM | 2 × 8 GB DDR4-3200, dual channel |
+| Panel | 1920×1080 eDP touch |
+| Touchscreen | Wacom `056A:498D` (`\_SB.PC00.I2C0.TPL0`) |
+| Touchpad | ALPS `0488:101A` (`\_SB.PC00.I2C1.TPD0`) |
+| Audio | Realtek ALC289 `10EC:0289`, subsystem `1028:0B0C`, HDA `8086:51C8` |
+| Wi-Fi | Intel AX211 `8086:51F0` (soldered, no WLAN slot) |
+| Bluetooth | Intel AX211 `8087:0033` |
+| Fingerprint | Broadcom BCM58200 `0A5C:5843` (**unsupported on macOS**) |
+| Camera | Microdia `0C45:6A18` (UVC) |
+| Storage | WD SN530 NVMe |
+| Power | PEPD `PNP0D80` (LPS0), AWAC present, `LID0._PRW` present |
+| Secure Boot | off |
+
+The soldered AX211 rules out a Broadcom swap, and the fingerprint reader is
+Linux-only. Both are accepted limits, not bugs.
+
+## Why a composite stack
+
+Iris Xe acceleration became usable in late 2026, so this build combines
+maintained upstream projects instead of forking one:
+
+| Layer | Upstream | Role |
+|---|---|---|
+| Graphics | [WhateverXe](https://github.com/b00t0x/WhateverXe) + [WhateverXe-Graphics](https://github.com/b00t0x/WhateverXe-Graphics) | Iris Xe Metal acceleration, signed payloads |
+| EFI scaffold | [Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe) | OpenCore base, Dell preset, ACPI templates |
+| ACPI | **this repo** | 7430 2-in-1 SSDTs from our own DSDT |
+| Input | [VoodooI2C](https://github.com/VoodooI2C/VoodooI2C) + [VoodooI2CHID](https://github.com/VoodooI2C/VoodooI2CHID) + [VoodooInjector](https://github.com/Qonfused/VoodooInjector) | ALPS trackpad + Wacom touchscreen |
+| Audio | [AppleALC](https://github.com/acidanthera/AppleALC) + [SimpleHDA](https://github.com/laobamac/SimpleHDA) | custom ALC289 layout on Tahoe |
+| Wi-Fi | [ForbiddenItlwm](https://github.com/retropineaple/ForbiddenItlwm) + BTLEAdvFixup | AX211 Wi-Fi 6 + AirDrop/AWDL |
+| Bluetooth | [IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) + BTLEAdvFixup | AX211 Bluetooth + BLE advertising |
+| USB | [USBToolBox](https://github.com/USBToolBox/kext) + our `UTBMap` | 15-port map, ADL-P PCH `51ed` binding |
+| Sleep | [S0ixStandby](https://github.com/labrouss/S0ixStandby) | Deep Idle sleep |
+| Scheduling | [IntelHybridCores](https://github.com/rodgod-rr/IntelHybridCores) | P/E core affinity (`hcpower=4,2`) |
+| Sensors | **SMCDellDDV** (`src/kexts/`) | Dell WMI fan RPM + temperatures |
+| Touch tools | [xe-toque](https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe) | touchscreen gestures |
+
+Every kext is compiled from the tip of its upstream default branch, pinned by
+commit in `deps/sources.lock`. There are no release fallbacks. Only OpenCore
+and the WhateverXe-Graphics package are downloaded binaries. The
+[COMPARISON](COMPARISON.md) page records the file-by-file cross-check against
+the two published 7430 EFIs.
+
+## ACPI
+
+All SSDTs are authored here from our own DSDT dump. The compiled output is
+`out/acpi/*.aml`; the sources are in `src/acpi/`.
+
+| SSDT | Purpose | Rename dependency |
+|---|---|---|
+| `SSDT-PLUG-ALT` | 64 `Processor` objects with `plugin-type=1` for XCPM (the DSDT declares `PR00..PR3F` as `ACPI0007` devices) | — |
+| `SSDT-AWAC` | `STAS=1` under Darwin, disabling AWAC and exposing the legacy RTC | — |
+| `SSDT-EC-USBX` | fake `EC` (`ACID0001`) + `USBX` power properties | — |
+| `SSDT-GPI0` | force `GPI0._STA = 0x0F` under Darwin | `GPI0 _STA` → `XSTA` |
+| `SSDT-PNLF` | backlight device under `\_SB.PC00.GFX0` | — |
+| `SSDT-XOSI` | report Windows `_OSI` strings as true so `OSYS >= 0x07DC` | `_OSI` → `XOSI` |
+| `SSDT-7430-I2C` | call the original `_INI` and force `_STA` on `TPD0`/`TPL0` under Darwin | `_INI` → `XINI`, `_STA` → `XSTA` on both |
+| `SSDT-DEEPIDLE` | Deep Idle (`\_SB.LPS0`, `\_GPE.LXEN`) for S0ix sleep | — |
+
+`SSDT-PLUG-ALT.dsl` is OpenCorePkg's Alder Lake sample. `SSDT-DEEPIDLE.dsl`
+comes from S0ixStandby; see [NOTICE](../NOTICE.md).
+
+### OpenCore `ACPI > Patch` entries
+
+`scripts/make-efi.py` writes these raw AML byte patches; `scripts/verify.sh`
+checks each `Find` against the local DSDT dump.
+
+| Patch | Find | Count |
+|---|---|---|
+| `_OSI` → `XOSI` (all tables) | `5F 4F 53 49` | 0 |
+| `TPD0._INI` → `XINI` | `5F 49 4E 49 00 A0 08 5B 12 54 50 48 44` | 1 |
+| `TPL0._INI` → `XINI` | `5F 49 4E 49 00 A0 12 95 4F 53 59 53` | 1 |
+| `TPD0._STA` → `XSTA` | `5F 53 54 41 00 A0 13 90 92 93 54 50 44 54` | 1 |
+| `TPL0._STA` → `XSTA` | `5F 53 54 41 00 A0 18 93 47 47 49 56 0C 05 00 02 09 01` | 1 |
+| `GPI0._STA` → `XSTA` | `14 5F 53 54 41 00 A0 0A 93 47 50 48 44 01` | 1 |
+
+Every `Replace` is the same bytes with the leading `5F` (`_`) changed to
+`58` (`X`).
+
+### Why `_INI` must be kept
+
+`TPD0._INI` and `TPL0._INI` are not status checks: they program `INT1`,
+`INT2`, `BADR`, `SPED` and (for `TPL0`) `_HID`. Forcing `_STA` alone gives a
+present device with a zero I2C address. The config renames `_INI` to `XINI`
+and `SSDT-7430-I2C` calls `XINI()` unconditionally.
+
+### Why `SSDT-XOSI` is required
+
+The DSDT `_CRS` picks a dummy interrupt when `OSYS < 0x07DC`:
+
+```text
+If (OSYS < 0x07DC) { Return (SBFI) }        // dummy APIC interrupt
+If (TPDM == 0)     { Return (I2CM + SBFG) } // GpioInt, what we want
+Return (I2CM + SBFI)
+```
+
+`OSYS` is set from `_OSI("Windows 2015")` in the DSDT `_INI`. Without
+`XOSI`, macOS leaves it at `0x03E8` and the touch devices get the dummy
+interrupt. The original `_CRS` is kept; no `_CRS` rename is needed.
+
+`I2C0`/`I2C1` already expose `_ADR` at runtime (`0x00150000`/`0x00150001`),
+so the reference builds' `_ADR`/`_CRS` re-declarations add nothing here. Both
+touch devices carry `_CID = PNP0C50`; `TPL0._HID` resolves to `WCOM498D` and
+`TPD0._HID` to `VEN_0488`, so VoodooI2CHID matches by `_CID`.
+
+## Audio
+
+`src/audio/layout143.xml` is AppleALC's ALC289 `layout13` (Dell XPS 15 9500)
+with `LayoutID` changed to **143**; `Platforms143.xml` is `Platforms13.xml`.
+Layout 13 references `PathMapID 13`, so that value stays 13 inside both files;
+AppleALC selects the platform by the file `Id` (143).
+
+From the local `audio/alc289-codec.txt` codec dump (ALC289, subsystem
+`1028:0B0C`; gitignored):
+
+| Function | Pin | Path |
+|---|---|---|
+| Internal speaker | `0x14` | → DAC `0x02` |
+| Headphone jack | `0x21` | → DAC `0x03` (headphone volume control) |
+| Internal mic | `0x12` | → mux `0x24` → ADC `0x07` |
+| Headset mic | `0x19` | → mixer `0x23` → ADC `0x08` |
+| Headphone mic (alt) | `0x1b` | → ADC `0x09` path |
+| Line out | `0x16` | present but not wired on this chassis |
+
+Layout 13 already matches the dump:
+
+```text
+input  0: 0x07 -> 0x24 -> 0x12        (internal mic)
+input  1: 0x08 -> 0x23 -> 0x13/0x19   (headset mic)
+output 0: 0x14 -> 0x02, 0x21 -> 0x03  (speaker + headphone)
+```
+
+macOS 26 removed `AppleHDA.kext`, so the stack is `Lilu → AppleALC →
+SimpleHDA`; AppleALC alone is silent. `DisableLinkeditJettison` is true.
+VoodooHDA in `/Library/Extensions` is the documented fallback, not part of the
+EFI. See [TROUBLESHOOTING](TROUBLESHOOTING.md) for the `alcid` fallback order.
+
+## USB
+
+Two separate problems need two kexts:
+
+1. **The firmware declares 24 ports.** `\_SB.PC00.XHCI.RHUB` has
+   `HS01..HS14` and `SS01..SS10`; the controller has 12 USB2 and 4 USB3
+   ports. macOS stops at 15 ports per controller, so SuperSpeed ports fall
+   off the end. `UTBMap.kext` fixes the map.
+2. **`8086:51ed` is not in Apple's xHCI list.** `XHCI-unsupported.kext`
+   injects the `AppleUSBXHCISPT` personality for the Alder Lake-P PCH.
+   Without it macOS never attaches `AppleUSBXHCI` to the PCH controller.
+
+`USBToolBox.kext` removes the ACPI port definitions and injects the map, so
+`src/usb/ports.json` uses **hardware** indexes, not ACPI `_ADR` values.
+`scripts/make-utbmap.py` turns the JSON into `UTBMap.kext` on every EFI
+assembly.
+
+Read from `/sys/kernel/debug/usb/xhci/` on this laptop:
+
+| Controller | Ports | Notes |
+|---|---|---|
+| `00:14.0` PCH, `8086:51ed` | 1–12 USB2, 13–16 USB3 | 16 ports total |
+| `00:0d.0` Thunderbolt, `8086:461e` | 1 USB2, 2 USB3 | the two USB-C ports |
+
+The runtime ACPI namespace is `HS01..HS10`, `USR1`, `USR2`, `SS01..SS04`.
+`USR1`/`USR2` are redirection ports at hardware indexes 11/12, not physical
+connectors, so they are not mapped.
+
+| Port | Name | Type |
+|---|---|---|
+| 1–5, 7, 9 | `HS01`–`HS05`, `HS07`, `HS09` | 0, USB 2 Type-A |
+| 3 | `HS03` | 3, USB 3 Type-A — the USB-A port |
+| 6, 8, 10 | `HS06`, `HS08`, `HS10` | 255, internal |
+| 13–15 | `SS01`–`SS03` | 3, USB 3 Type-A |
+| `TXHC` 1–3 | `HS01`, `SS01`, `SS02` | 9, USB-C |
+
+Port 16 (`SS04`) is dropped so the controller stays inside the 15-port limit.
+Internal devices are the webcam (6), BCM58200 (8) and AX211 Bluetooth (10);
+they must be `255` or macOS powers the Bluetooth radio down as removable.
+
+The one assignment that cannot be read from registers is which USB2 port the
+USB-A connector uses. `ports.json` follows the published 7430 EFI, where a
+mouse enumerated on port 3; confirm with `scripts/probe-usb.sh` on this unit.
+`verify.sh` rejects an oversized map, duplicate ports, a wrong `port-count`,
+a missing `XHCI` personality, or internal ports not marked `255`.
+
+## Sleep (S0ix / Deep Idle)
+
+Sleep is Deep Idle, not S3. Three things are required and all are in the EFI:
+
+1. `SSDT-DEEPIDLE` + `S0ixStandby.kext` (v0.6.1).
+2. `-s0ixnogpureset` and `hcpower=4,2` (IntelHybridCores).
+3. **Ice Lake CPUID spoof** in `Kernel > Emulate` (`Cpuid1Data`
+   `5QYHAAAAgAAAAAAAAAAAAA==`). Without it XCPM parks at core C6, the package
+   stays at PC6 and S0ix residency is 0 %. With it the reference machine
+   reports PC10 at 97–99 % and ~0.9 W asleep.
+
+`WhateverXe.kext` is built from 0.8.6 plus brandonedley's csb-resync patch,
+so `-wex-s0-csb-resync` exists. Stock 0.8.6 has no such boot-arg. With
+`-s0ixnogpureset` the GPU keeps its retained CSB state across wake instead of
+being reset.
+
+Lid wake uses `LID0._PRW`, which returns a real GPE (`PPRW()` →
+`EEAC(0x03,0)`, level 3). `-s0ixecwake` is the fallback for laptops without
+`_PRW`; it also arms battery/AC/thermal EC events and can cause dark wakes,
+so it is **not** set.
+
+BIOS must have **C-States Control = Enabled** and **Lid Switch = Enabled**,
+or package C-states stay at 0 % and the lid is invisible to macOS. See
+[BIOS](BIOS.md).
+
+## Wi-Fi and Bluetooth
+
+`ForbiddenItlwm.kext` (0.7.0-beta.1, Tahoe build, `MinKernel 25.0.0`)
+replaces `AirportItlwm.kext` and adds AWDL, so AirDrop, Handoff and Universal
+Clipboard work. `BTLEAdvFixup.kext` supplies Bluetooth LE advertising and
+**replaces `IntelBTPatcher.kext`**: both hook the same function and Lilu
+panics if two plugins do. Do not load `AirportItlwm` next to
+`ForbiddenItlwm`, and do not load `IntelBTPatcher` next to `BTLEAdvFixup`.
+
+From 0.7.0-alpha.2 the AirDrop flag set is on by default, so the EFI only
+adds:
+
+```text
+-btleadv                 # BTLEAdvFixup on
+-itlawdlnocoexmulti      # keep the radio on the router's channel (~345 Mbps)
+itlwm_he=1               # Wi-Fi 6
+```
+
+Upstream issue #20 (`SSM_EVENT_FW_LOADED` missed at boot) is still open in
+beta.1, so `tools/wifi-boot/` installs a one-shot LaunchDaemon that waits
+240 s and toggles `en0` at most twice. Before a macOS update, boot once
+without `-btleadv`.
+
+## Input
+
+This unit is an **ALPS `0488:101A`** touchpad over I2C-HID plus a Wacom
+`056A:498D` touchscreen, so `VoodooI2CHID` + `VoodooInjector` is the correct
+stack (not VoodooRMI, which is for Synaptics).
+
+Two source fixes are applied at build time:
+
+- **VoodooGPIO TigerLake-LP `start()`.** The driver calls
+  `VoodooGPIO::start()` instead of `VoodooGPIOIntel::start()`, so the Intel
+  workloop, command gate and MMIO setup never run and `INTC1055` (Alder
+  Lake-P) has no GPIO interrupts. The build fails if the one-line fix does not
+  apply.
+- **VoodooPS2 shutfix.** On Dell's EC-emulated 8042, a warm restart from
+  macOS leaves the controller in macOS's state, so the keyboard is dead in the
+  BIOS/picker until a cold boot. `src/patches/voodoops2-shutfix.patch` hands
+  the 8042 back in firmware state.
+
+`VoodooInput` is loaded once as a standalone kext; the copies embedded in
+VoodooI2C and VoodooPS2 are removed. No jumpfix patch is applied: the cursor
+jump came from SMCDellDDV's shared workloop and is fixed in SMCDellDDV 1.0.5
+(we build 1.0.8).
+
+## Configuration
+
+`scripts/make-efi.py` generates `out/EFI/EFI/OC/config.plist` from
+`config/config.template.plist` and the values below. The template is the Dell
+preset from Aniket601/Universal-AlderLake-IrisXe (BSD-3-Clause).
+
+### Boot arguments
+
+```text
+-v keepsyms=1 debug=0x100 npci=0x2000
+-allow3d -disablegfxfirmware -igfxdvmt
+-wex-s0-csb-resync -s0ixnogpureset
+-btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2
+alcid=143
+```
+
+| Argument | Why |
+|---|---|
+| `npci=0x2000` | avoids the PCI configuration hang seen on this board |
+| `-allow3d` | WEX 3D acceleration |
+| `-disablegfxfirmware` | required on this GPU (GuC load fails otherwise) |
+| `-igfxdvmt` | DVMT is fixed at 60 MB on this Dell |
+| `-wex-s0-csb-resync` | keeps GPU CSB state across Deep Idle (patched WEX) |
+| `-s0ixnogpureset` | let the retained CSB survive; pair with the WEX patch |
+| `-btleadv` | BTLEAdvFixup: Bluetooth LE advertising for AirDrop |
+| `-itlawdlnocoexmulti` | AirDrop shares the radio channel by default; this restores ~345 Mbps down |
+| `itlwm_he=1` | Wi-Fi 6 on ForbiddenItlwm |
+| `hcpower=4,2` | IntelHybridCores: P/E mode 4 on battery, 2 on charger |
+| `alcid=143` | our custom ALC289 layout (fallback 13, then 93) |
+
+Lid wake comes from `LID0._PRW`, so `-s0ixecwake` is not set. Add
+`-vi2c-force-polling` **only** if the trackpad or touchscreen get no
+interrupts on the default GpioInt path.
+
+### DeviceProperties
+
+iGPU — `PciRoot(0x0)/Pci(0x2,0x0)`:
+
+```text
+model                     = "Intel Iris Xe Graphics"
+built-in                  = 00
+AAPL,slot-name            = "built-in"
+framebuffer-patch-enable  = 01000000
+framebuffer-stolenmem     = 0000C003
+hda-gfx                   = "onboard-1"
+```
+
+Do **not** set `device-id` or `AAPL,ig-platform-id`; WEX selects `46A8`
+natively.
+
+Audio — `PciRoot(0x0)/Pci(0x1F,0x3)`:
+
+```text
+layout-id         = 8F000000   # 143 little-endian
+hda-gfx           = "onboard-1"
+AFGLowPowerState = 00000000
+```
+
+Integrated Sensor Hub — `PciRoot(0x0)/Pci(0x17,0x0)`:
+
+```text
+compatible = "pci8086,a182"
+```
+
+### SIP
+
+`csr-active-config = 0x803`. This is what AMFIAnchor + WhateverXe-Graphics
+require. Do **not** use AMFIPass; keep AMFI enabled.
+
+### SMBIOS
+
+`MacBookPro16,2`. Generate your own serials with GenSMBIOS and never commit
+`config.plist`. `scripts/personalize.sh` stores them in
+`config/private/smbios.env` (0600, gitignored) and can build the EFI in one
+step; `make-efi.py` also accepts `--smbios-file`, `--serial/--mlb/--uuid/--rom`
+or the `SMBIOS_*` environment variables. `ROM` is the AX211 MAC address,
+which `personalize.sh` reads automatically.
+
+### Kext order
+
+1. `Lilu` — everything else hooks it.
+2. `VirtualSMC` + `SMCBatteryManager` + `SMCProcessor` + `SMCDellDDV`.
+3. `WhateverXe`, then `AMFIAnchor`, then `AMFIAnchorInjector` (codeless).
+   `IntelHybridCores` comes with the CPU/kext block.
+4. `AppleALC`, then `SimpleHDA` (Tahoe audio restore).
+5. `VoodooInput` (standalone, once), then `VoodooI2C`, `VoodooI2CHID`, then
+   `VoodooInjector`.
+6. `VoodooPS2Controller` (+ `VoodooPS2Keyboard` only; do not load its
+   embedded VoodooInput).
+7. `XHCI-unsupported` (claims `8086:51ed`), then `USBToolBox` + `UTBMap`.
+   `UTBMap` must come after `USBToolBox`; it links against it.
+8. `ForbiddenItlwm`, then `IntelBluetoothFirmware`, `BTLEAdvFixup`,
+   `BlueToolFixup`, `S0ixStandby`.
+
+`BTLEAdvFixup` replaces `IntelBTPatcher` (same hook; Lilu panics if both
+load). Never enable `WhateverGreen` together with `WhateverXe`.
+
+## Build pipeline
+
+| Stage | Where | Why |
+|---|---|---|
+| DSDT dump, SSDT authoring, `iasl` | Linux or macOS | `iasl` is portable |
+| `config.plist` generation, EFI assembly | Linux or macOS | Python `plistlib` |
+| AppleALC layout XML, VoodooInjector plist | Linux or macOS | text/plist |
+| Kext compilation | macOS | needs `xcrun`, MacKernelSDK, Xcode CLT |
+| Graphics package install | macOS | signed payloads + AuxKC |
+| Hardware testing | the laptop | no substitute |
+
+A QEMU macOS VM can compile kexts but cannot test Iris Xe acceleration (no
+iGPU passthrough); use it only as a build box.

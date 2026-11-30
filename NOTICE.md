@@ -36,21 +36,21 @@ license and copyright.
   BSD-3-Clause templates.
 - `SSDT-7430-I2C.dsl`, `SSDT-GPI0.dsl`, `SSDT-XOSI.dsl`, the scripts, and the
   custom ALC289 layout are original work in this repo (MIT).
-- `patches/whateverxe-csb-resync.patch` is Brandon Edley's (brandonedley)
+- `src/patches/whateverxe-csb-resync.patch` is Brandon Edley's (brandonedley)
   `-wex-s0-csb-resync` work (WEX #203, commit a854010), applied to
   WhateverXe 0.8.6 (BSD-3-Clause).
-- `patches/voodoops2-shutfix.patch` and the VoodooGPIO TigerLake-LP
+- `src/patches/voodoops2-shutfix.patch` and the VoodooGPIO TigerLake-LP
   `start()` fix come from
   [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
   (see `docs/COMPARISON.md`). VoodooPS2 and VoodooGPIO are GPL-2.0.
-- `kexts/SMCDellDDV-src` is the read-only VirtualSMC fan/temperature plugin
+- `src/kexts/SMCDellDDV-src` is the read-only VirtualSMC fan/temperature plugin
   from [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh);
   that repo carries no license file, so treat it as "all rights reserved by
   its author" and keep the attribution.
-- `kexts/XHCI-unsupported.kext` is our own codeless injector. Its
+- `src/kexts/XHCI-unsupported.kext` is our own codeless injector. Its
   `AppleUSBXHCISPT` personality follows the naming and probe settings
   popularised by RehabMan's GPL-2.0 `XHCI-unsupported` kext, but only the
-  Alder Lake-P 600-series IDs are included. `usb/ports.json` was derived from
+  Alder Lake-P 600-series IDs are included. `src/usb/ports.json` was derived from
   this machine's own ACPI namespace and port registers.
 - The NootedGreen-derived parts of the JulioNectar repo are under the
   "Thou Shalt Not Profit License 1.0" (non-commercial). This project only

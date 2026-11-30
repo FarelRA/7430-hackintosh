@@ -1,4 +1,28 @@
-# Testing matrix
+# Testing
+
+What to check on hardware, and the current status. Start at the
+[README](../README.md); build and boot steps are in [INSTALL](INSTALL.md).
+
+**No hardware run has been recorded yet.** The EFI build is validated in CI;
+every row below marked "Not tested" still needs a boot on the 7430.
+
+| Subsystem | Expected | Status |
+|---|---|---|
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `verify.sh` passes except the placeholder serial | **Verified in CI** |
+| OpenCore boot | picker appears, ACPI loads without `AE_ALREADY_EXISTS` | Not tested |
+| Graphics / Metal | Iris Xe accelerated, Metal supported | Not tested |
+| Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | Not tested |
+| Audio | speakers, headphone jack, internal/headset mic | Not tested |
+| Trackpad | ALPS pointer, tap, gestures | Not tested |
+| Touchscreen / pen | Wacom touch point, hover + pressure if pen | Not tested |
+| Keyboard | all keys, Fn brightness/volume, warm-restart fix | Not tested |
+| Wi-Fi / AirDrop | AX211 Wi-Fi 6, AWDL, AirDrop/Handoff | Not tested |
+| Bluetooth | AX211 pairs mouse/keyboard/TWS | Not tested |
+| Sleep / S0ix | PC10 > 90 %, wake by power button/lid | Not tested |
+| USB | 13 PCH + 3 TXHC ports, USB-A port 3 confirmed | Not tested |
+| Battery / fan / temps | battery %, `SMCDellDDV` fan RPM/temps | Not tested |
+| NVMe / camera | NVMe I/O, UVC camera | Not tested |
+| Fingerprint | BCM58200 | Unsupported (Linux only) |
 
 Boot the USB installer first, then the installed system. Keep a known-good EFI
 on a second USB stick. Record `pass / partial / fail` and attach evidence.
@@ -128,4 +152,4 @@ If lid wake fails, add `SSDT-LIDWAKE` from S0ixStandby and re-test.
 
 If USB-A dies after a change, the port number is wrong: re-run
 `./scripts/probe-usb.sh` on Linux with a stick plugged in and fix
-`usb/ports.json`.
+`src/usb/ports.json`.

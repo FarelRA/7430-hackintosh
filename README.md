@@ -1,119 +1,213 @@
 # 7430-hackintosh
 
-A reproducible, machine-specific macOS stack for the **Dell Latitude 7430 2-in-1**
-(Alder Lake-U, Iris Xe `46A8`), built by combining the best maintained upstream
-projects instead of forking one.
+A reproducible OpenCore EFI for the **Dell Latitude 7430 2-in-1** (Alder
+Lake-U, Iris Xe `46A8`), assembled from maintained upstream projects plus
+machine-specific ACPI, audio and USB data from this exact laptop.
 
-> **Status: work in progress.** This repo is being built from a real DSDT dump and
-> codec graph. Nothing here is a finished installer yet. Read `docs/PLAN.md`.
+[![build-kexts](https://github.com/FarelRA/7430-hackintosh/actions/workflows/build-kexts.yml/badge.svg)](https://github.com/FarelRA/7430-hackintosh/actions/workflows/build-kexts.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![macOS: Tahoe 26](https://img.shields.io/badge/macOS-Tahoe%2026-blue)](https://www.apple.com/macos/)
+[![Status: not yet booted](https://img.shields.io/badge/status-not%20yet%20booted-orange)](#status)
 
-## Target hardware
+> **Not yet booted on hardware; the build is validated in CI.** No hardware
+> test has been recorded yet. The status table below is the honest state.
 
-| Component | Value |
-|---|---|
-| Model | Dell Latitude 7430 2-in-1 (chassis type 31) |
-| CPU | Intel Core i7-1265U (2P + 8E, 12 threads) |
-| iGPU | Intel Iris Xe `8086:46A8` rev `0x0C`, 96 EU |
-| Panel | 1920×1080 eDP touch |
-| Touchscreen | Wacom `056A:498D` (`\_SB.PC00.I2C0.TPL0`) |
-| Touchpad | ALPS `0488:101A` (`\_SB.PC00.I2C1.TPD0`) |
-| Audio | Realtek ALC289 `10EC:0289`, subsystem `1028:0B0C` |
-| Wi-Fi | Intel AX211 `8086:51F0` (soldered) |
-| Bluetooth | Intel AX211 `8087:0033` |
-| Fingerprint | Broadcom BCM58200 `0A5C:5843` (**unsupported on macOS**) |
-| Storage | WD SN530 NVMe |
+## Table of contents
 
-## Stack
+- [Status](#status)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Project layout](#project-layout)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
+- [Acknowledgements](#acknowledgements)
 
-| Layer | Upstream | Role |
+## Status
+
+The EFI builds end-to-end in CI on `macos-26-intel`: every SSDT compiles,
+every kext builds from its pinned source commit, and `verify.sh` passes except
+for the placeholder SMBIOS serial. Nothing below has been booted on the 7430
+yet.
+
+| Subsystem | Expected | Status |
 |---|---|---|
-| Graphics | [WhateverXe](https://github.com/b00t0x/WhateverXe) + [Graphics](https://github.com/b00t0x/WhateverXe-Graphics) | Iris Xe Metal 2 acceleration |
-| EFI scaffold | [Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe) | OpenCore base, Dell preset, ACPI templates |
-| ACPI | **this repo** | 7430 2-in-1 SSDTs from our own DSDT |
-| Input | [VoodooI2C](https://github.com/VoodooI2C/VoodooI2C) + [VoodooI2CHID](https://github.com/VoodooI2C/VoodooI2CHID) + [VoodooInjector](https://github.com/Qonfused/VoodooInjector) | ALPS trackpad + Wacom touchscreen |
-| Audio | [AppleALC](https://github.com/acidanthera/AppleALC) | custom ALC289 layout |
-| Audio restore | [SimpleHDA](https://github.com/laobamac/SimpleHDA) | brings AppleHDA back on Tahoe 26 |
-| Wi-Fi | [ForbiddenItlwm](https://github.com/retropineaple/ForbiddenItlwm) | AX211 Wi-Fi 6 + AirDrop/AWDL |
-| Bluetooth | [IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) + BTLEAdvFixup | AX211 Bluetooth + BLE advertising |
-| USB | [USBToolBox](https://github.com/USBToolBox/kext) + **our map** | 15-port map, ADL-P PCH `51ed` binding |
-| Sleep | [S0ixStandby](https://github.com/labrouss/S0ixStandby) | Deep Idle sleep |
-| Scheduling | [IntelHybridCores](https://github.com/rodgod-rr/IntelHybridCores) | P/E core affinity (`hcpower=4,2`) |
-| Sensors | **SMCDellDDV** (`kexts/`) | Dell WMI fan RPM + temperatures |
-| Touch tools | [xe-toque](https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe) | touchscreen gestures |
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `verify.sh` passes except the placeholder serial | **Verified in CI** |
+| OpenCore boot | picker appears, ACPI loads without `AE_ALREADY_EXISTS` | Not tested |
+| Graphics / Metal | Iris Xe accelerated, Metal supported | Not tested |
+| Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | Not tested |
+| Audio | speakers, headphone jack, internal/headset mic | Not tested |
+| Trackpad | ALPS pointer, tap, gestures | Not tested |
+| Touchscreen / pen | Wacom touch point, hover + pressure if pen | Not tested |
+| Keyboard | all keys, Fn brightness/volume, warm-restart fix | Not tested |
+| Wi-Fi / AirDrop | AX211 Wi-Fi 6, AWDL, AirDrop/Handoff | Not tested |
+| Bluetooth | AX211 pairs mouse/keyboard/TWS | Not tested |
+| Sleep / S0ix | PC10 > 90 %, wake by power button/lid | Not tested |
+| USB | 13 PCH + 3 TXHC ports, USB-A port 3 confirmed | Not tested |
+| Battery / fan / temps | battery %, `SMCDellDDV` fan RPM/temps | Not tested |
+| NVMe / camera | NVMe I/O, UVC camera | Not tested |
+| Fingerprint | BCM58200 | Unsupported (Linux only) |
 
-**Every kext is compiled from the tip of its upstream default branch**, pinned
-by commit in `deps/sources.lock`. There are no release fallbacks: only
-OpenCore and the WhateverXe-Graphics package are binaries.
-`./scripts/fetch-deps.sh --latest` moves every pin forward.
-[`docs/COMPARISON.md`](docs/COMPARISON.md) records the cross-check against the
-two other published 7430 EFIs.
+The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
 
-## Quick start
+## Features
+
+- **Graphics:** WhateverXe + WhateverXe-Graphics for Iris Xe `46A8`.
+- **ACPI:** own SSDT pack from this machine's DSDT, including `SSDT-7430-I2C`
+  for the dual I2C-HID touch devices and `SSDT-DEEPIDLE` for S0ix.
+- **Audio:** custom AppleALC ALC289 layout `143` + SimpleHDA (Tahoe has no
+  `AppleHDA.kext`).
+- **Input:** VoodooI2C + VoodooI2CHID + VoodooInjector for ALPS `0488:101A`
+  and Wacom `056A:498D`; VoodooPS2 shutfix for warm restarts.
+- **Wi-Fi / AirDrop:** ForbiddenItlwm + BTLEAdvFixup (no `IntelBTPatcher`).
+- **USB:** generated `UTBMap.kext` plus `XHCI-unsupported.kext` for the
+  Alder Lake-P PCH `8086:51ed`.
+- **Sleep:** S0ixStandby + Ice Lake CPUID spoof + WEX csb-resync patch;
+  lid wake from `LID0._PRW`, no `-s0ixecwake`.
+- **Sensors / scheduling:** SMCDellDDV fan and temperatures,
+  IntelHybridCores `hcpower=4,2`.
+
+Every kext is built from the tip of its upstream default branch, pinned by
+commit in [`deps/sources.lock`](deps/sources.lock). There are no release
+fallbacks: only OpenCore and WhateverXe-Graphics are downloaded binaries.
+
+## Requirements
+
+| Stage | Needs |
+|---|---|
+| Fetch and assemble | Linux or macOS, `git`, `python3` (stdlib only), network |
+| ACPI | `iasl` from acpica |
+| Kext build | macOS with Xcode command-line tools |
+| Flashing | a FAT32 USB stick (200 MB+) |
+
+## Installation
 
 ```sh
-# 1. fetch pinned sources + release binaries (Linux or macOS)
+# 1. fetch pinned sources + release binaries
 ./scripts/fetch-deps.sh
 
-# 2. compile our SSDTs (needs acpica's iasl)
+# 2. compile the SSDTs (needs iasl)
 ./scripts/build-acpi.sh
 
-# 3. build the custom kexts + tools (macOS only; CI does this too)
+# 3. build the custom kexts and tools (macOS only; CI does this too)
 ./scripts/build-kexts.sh
 
 # 4. store SMBIOS outside the repo, assemble out/EFI, verify
-./scripts/personalize.sh --serial C02XXXXXXXXX --mlb C02XXXXXXXXXXXXXXX --apply
+./scripts/personalize.sh \
+  --serial C02XXXXXXXXX \
+  --mlb C02XXXXXXXXXXXXXXX \
+  --apply
 ./scripts/verify.sh
 ```
 
-CI builds the kexts on `macos-26-intel` and uploads `7430-EFI` and
-`7430-custom-kexts`. See `.github/workflows/build-kexts.yml`.
+`verify.sh` exits 2 when only the placeholder SMBIOS serial is outstanding;
+that is expected before you personalize. Then copy `out/EFI/EFI` to a FAT32
+stick and boot it. Full steps, the macOS-side Graphics package, SimpleHDA
+ordering, flashing and post-install are in
+[docs/INSTALL.md](docs/INSTALL.md).
 
-Detailed steps, including the post-install WhateverXe Graphics package and the
-SimpleHDA ordering, are in [`docs/BUILD.md`](docs/BUILD.md).
+## Usage
 
-## Repo layout
+Move every pin to the tip of its default branch and rewrite the lock:
 
-```
-acpi/src/        SSDT sources compiled by iasl
-audio/           custom ALC289 AppleALC layout
-kexts/           static codeless kexts (XHCI-unsupported)
-usb/             USB port map, source for UTBMap.kext
-patches/         VoodooInjector plist, VoodooPS2 and WhateverXe patches
-tools/           wifi-boot watchdog (userspace, macOS)
-scripts/         fetch / build / assemble / verify
-deps/            pinned source commits + release hashes
-config/          config.plist template + boot args
-docs/            plan, build, testing, rollback, comparison
+```sh
+./scripts/fetch-deps.sh --latest
 ```
 
-## Reference builds
+Rebuild after a source or lock change:
 
-This stack was cross-checked file-by-file against the two published Latitude
-7430 EFIs. Read them yourself:
+```sh
+./scripts/build-kexts.sh     # macOS
+python3 scripts/make-efi.py
+./scripts/verify.sh
+```
 
-- **[iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)**
-  — the primary reference: i7-1265U, Iris Xe `46A8`, macOS Tahoe 26.7.1
-  (25G241), BIOS 1.41.0. Same SKU as this machine, with full docs on
-  [kexts](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/KEXTS.md),
-  [ACPI](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/ACPI.md),
-  [boot-args](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/BOOT-ARGS.md)
-  and [sleep](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/SLEEP.md).
-- **[NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI)**
-  — i7-1270P, Iris Xe `46A6`, Tahoe 26.7.3; its
-  [`UTBMap.kext`](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI/blob/main/EFI/OC/Kexts/UTBMap.kext/Contents/Info.plist)
-  and AppleALC + SimpleHDA path were checked against ours.
+Download the CI build instead of building locally:
 
-What was adopted and what was kept is in
-[`docs/COMPARISON.md`](docs/COMPARISON.md).
+```sh
+gh run list --workflow build-kexts --limit 1
+gh run download <run-id> -n 7430-EFI -D /tmp/7430-EFI
+gh run download <run-id> -n 7430-custom-kexts -D /tmp/7430-kexts
+```
 
-## Safety
+The artifact carries placeholder SMBIOS values; personalize it or edit
+`PlatformInfo > Generic` before real use. Install the Wi-Fi boot watchdog
+after first boot with `sudo sh tools/wifi-boot/install.sh`.
 
-- Never commit real SMBIOS serials (`SystemSerialNumber`, `MLB`, `SystemUUID`, `ROM`).
-- Never commit a dumped DSDT/SSDT set from your own machine; only authored `.dsl` sources.
-- Keep a known-good EFI and a USB installer.
+## Project layout
 
-## Licenses
+```text
+src/acpi/       SSDT sources, compiled to out/acpi/*.aml
+src/audio/      ALC289 layout 143 + Platforms143.xml
+src/patches/    VoodooInjector plist, VoodooPS2 and WhateverXe patches
+src/kexts/      XHCI-unsupported.kext, SMCDellDDV source
+src/usb/        USB port map, source for UTBMap.kext
+config/         OpenCore config template
+scripts/        fetch, build, assemble, verify
+deps/           pinned commits, release manifest and hashes
+tools/          Wi-Fi boot watchdog (macOS userspace)
+docs/           install, testing, troubleshooting, rollback, BIOS, design, comparison
+acpi/           local DSDT dump (gitignored)
+```
 
-Our original scripts/docs are MIT. Borrowed SSDTs, kexts and tools keep their
-upstream licenses — see `NOTICE.md`. WhateverXe/NootedGreen-derived code is
-**non-commercial** ("Thou Shalt Not Profit" for NootedGreen).
+`vendor/` and `out/` are generated and gitignored.
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [docs/INSTALL.md](docs/INSTALL.md) | fetch, ACPI, kext build, SMBIOS, flashing, post-install |
+| [docs/BIOS.md](docs/BIOS.md) | required firmware settings |
+| [docs/TESTING.md](docs/TESTING.md) | status table and per-subsystem checks |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | build and runtime symptoms |
+| [docs/ROLLBACK.md](docs/ROLLBACK.md) | recovery for graphics, sleep, ACPI and devices |
+| [docs/DESIGN.md](docs/DESIGN.md) | why this stack, ACPI, audio, USB, sleep, configuration |
+| [docs/COMPARISON.md](docs/COMPARISON.md) | cross-check against the two published 7430 EFIs |
+
+## Contributing
+
+This is a personal machine-specific build, but fixes that are not specific to
+this unit are welcome.
+
+1. Open an issue with the symptom, the command or subsystem, and the relevant
+   log (`ioreg`, `dmesg`, OpenCore log, build output).
+2. Keep technical decisions and the kext list stable unless the change is the
+   point of the PR.
+3. Run the local checks before sending a change:
+
+   ```sh
+   bash -n scripts/*.sh tools/wifi-boot/*.sh
+   python3 -m py_compile scripts/*.py
+   python3 scripts/make-utbmap.py --print
+   python3 scripts/make-efi.py
+   ./scripts/verify.sh
+   ```
+
+4. Never commit `vendor/`, `out/`, `config/private/`, or a real serial.
+
+## License
+
+Our original scripts and docs are MIT; see [LICENSE](LICENSE). Borrowed SSDTs,
+kexts and tools keep their upstream licenses — see [NOTICE.md](NOTICE.md).
+WhateverXe/NootedGreen-derived code is **non-commercial** ("Thou Shalt Not
+Profit" for NootedGreen).
+
+## Acknowledgements
+
+- [b00t0x/WhateverXe](https://github.com/b00t0x/WhateverXe) and
+  [WhateverXe-Graphics](https://github.com/b00t0x/WhateverXe-Graphics) for Iris
+  Xe acceleration.
+- [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
+  — the primary reference: i7-1265U, Iris Xe `46A8`, Tahoe 26.7.1, BIOS
+  1.41.0. Same SKU as this machine.
+- [NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI)
+  — i7-1270P, Iris Xe `46A6`, Tahoe 26.7.3; its `UTBMap.kext` and AppleALC
+  path were checked against ours.
+- [Aniket601/Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe)
+  for the OpenCore base and ACPI templates, and the upstream kext authors
+  listed in [NOTICE.md](NOTICE.md).
+
+What was adopted from each reference and what was kept is in
+[docs/COMPARISON.md](docs/COMPARISON.md).

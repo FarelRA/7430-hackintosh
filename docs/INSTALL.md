@@ -1,0 +1,212 @@
+# Install
+
+Build the EFI, write it to a USB stick, boot, and finish the macOS-side
+installs. Start at the [README](../README.md); the reasoning behind each
+choice is in [DESIGN](DESIGN.md).
+
+## Requirements
+
+| Stage | Needs |
+|---|---|
+| Fetch and assemble | `git`, `python3` (stdlib only), network access |
+| ACPI | `iasl` from [acpica](https://www.acpica.org/): `sudo pacman -S acpica`, `brew install acpica`, or your distro's package |
+| Kext build | macOS with Xcode command-line tools (`xcodebuild`, `xcrun`) |
+| Flashing | a 200 MB+ FAT32 USB stick |
+
+The build runs on Linux for fetch, ACPI and assembly; kext compilation is
+macOS-only. CI does the same steps on `macos-26-intel`.
+
+## 1. Fetch dependencies
+
+```sh
+./scripts/fetch-deps.sh
+```
+
+This clones every source tree into `vendor/`, checks out the commits in
+`deps/sources.lock`, initializes the VoodooI2C submodules, links
+`MacKernelSDK` into each consumer, and downloads the pinned release binaries
+into `vendor/releases/` (hashes in `deps/releases.lock.json`).
+
+To move every pin to the tip of its default branch and rewrite the lock:
+
+```sh
+./scripts/fetch-deps.sh --latest
+```
+
+## 2. Compile the ACPI pack
+
+```sh
+./scripts/build-acpi.sh
+```
+
+Output: `out/acpi/*.aml`, assembled from `src/acpi/*.dsl`.
+`scripts/verify.sh` re-checks that every OpenCore rename still matches
+exactly once in your local DSDT dump (`acpi/dsdt.dat`). After a BIOS update,
+re-dump the DSDT and re-run verify.
+
+## 3. Build the kexts (macOS)
+
+```sh
+./scripts/build-kexts.sh
+```
+
+Builds every kext from the pinned source commit:
+
+| Output | Source | Note |
+|---|---|---|
+| `Lilu.kext` | acidanthera/Lilu | also the SDK headers every other kext compiles against |
+| `VirtualSMC.kext` + `SMCBatteryManager` / `SMCProcessor` | acidanthera/VirtualSMC | |
+| `NVMeFix`, `RestrictEvents`, `BrightnessKeys`, `CpuTscSync`, `ECEnabler` | acidanthera / averycblack | |
+| `BlueToolFixup.kext` | acidanthera/BrcmPatchRAM | |
+| `VoodooPS2Controller.kext` | acidanthera/VoodooPS2 + `src/patches/voodoops2-shutfix.patch` | keyboard survives a warm restart |
+| `VoodooInput.kext` | acidanthera/VoodooInput | one standalone copy, loaded before VoodooI2C/VoodooPS2 |
+| `AppleALC.kext` | acidanthera/AppleALC + `src/audio/layout143.xml` | our ALC289 layout |
+| `VoodooI2C.kext` + `VoodooI2CHID.kext` | VoodooI2C/VoodooI2C | VoodooGPIO TigerLake-LP `start()` fix applied here |
+| `VoodooInjector.kext` | Qonfused/VoodooInjector + `src/patches/voodooinjector/Info.plist` | ALPS + Wacom personalities |
+| `IntelBluetoothFirmware.kext` | OpenIntelWireless | AX211 firmware |
+| `ForbiddenItlwm.kext` + `BTLEAdvFixup.kext` | retropineaple/ForbiddenItlwm | Tahoe build |
+| `SimpleHDA.kext` | laobamac/SimpleHDA | restores AppleHDA on Tahoe |
+| `IntelHybridCores.kext` | rodgod-rr/IntelHybridCores | P/E scheduler |
+| `SMCDellDDV.kext` | `src/kexts/SMCDellDDV-src` | Dell WMI fan/temperature |
+| `AMFIAnchor.kext` + injector | b00t0x/AMFIAnchor | injector is codeless |
+| `WhateverXe.kext` | b00t0x/WhateverXe + `src/patches/whateverxe-csb-resync.patch` | makes `-wex-s0-csb-resync` real |
+| `S0ixStandby.kext` | labrouss/S0ixStandby | Deep Idle sleep |
+| `USBToolBox.kext` | USBToolBox/kext | + generated `UTBMap` |
+| `xe-toque.app` | JulioNectar/XPS13Plus | touchscreen gestures (userspace) |
+
+There is **no release fallback**. `make-efi.py` only looks in `out/kexts/`
+and `src/kexts/`; if a kext is missing, the build failed. Only OpenCore and
+the WhateverXe-Graphics package are release binaries.
+
+## 4. Generate SMBIOS and assemble the EFI
+
+Do **not** commit real serials. Generate them once with
+[GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) for `MacBookPro16,2`, then
+store them outside the repo and build:
+
+```sh
+./scripts/personalize.sh \
+  --serial C02XXXXXXXXX \
+  --mlb C02XXXXXXXXXXXXXXX \
+  --apply
+```
+
+`personalize.sh` validates the lengths, takes `SystemUUID` from `uuidgen` and
+`ROM` from the AX211 MAC address when they are omitted, and writes
+`config/private/smbios.env` (0600, gitignored). `--show` prints what is
+stored; `--rom`/`--uuid` override the defaults.
+
+`make-efi.py` also accepts `--smbios-file PATH` or the `SMBIOS_*` environment
+variables. Output is `out/EFI/` (the ESP root) plus `out/EFI.sha256`.
+
+```sh
+./scripts/verify.sh
+```
+
+`verify.sh` returns 0 on success, 1 on a real failure, and 2 when only the
+placeholder SMBIOS serial is outstanding. The CI step accepts 2 explicitly.
+
+## 5. Flash and boot
+
+1. Format the USB stick as **FAT32** with an `EFI` partition.
+2. Copy `out/EFI/EFI` to the root of the stick, so the layout is
+   `EFI/BOOT/BOOTx64.efi` and `EFI/OC/...`.
+3. Boot the stick from the Dell F12 menu. Set the BIOS options in
+   [BIOS](BIOS.md) first; C-States and Lid Switch matter.
+4. Boot once with `-v` (already in `boot-args`) and check the picker and the
+   installer. Use [TESTING](TESTING.md) to record results.
+5. After macOS is installed, mount the internal ESP and copy the same `EFI/`
+   there.
+
+Keep the installer USB and a second known-good EFI; see [ROLLBACK](ROLLBACK.md).
+
+## 6. Post-install
+
+### Graphics payloads
+
+The EFI only contains `WhateverXe.kext` + AMFIAnchor. The signed graphics
+payloads are installed **inside macOS**:
+
+1. Boot Tahoe with `csr-active-config=0x803` (already set).
+2. Open the pinned package that `fetch-deps.sh` downloaded:
+
+   ```sh
+   open vendor/releases/whateverxe-graphics/payload/WhateverXe-Graphics-0.4.5.pkg
+   ```
+
+   `AutoPkg-Assets.pkg` is in the same directory for fresh installs; that path
+   also needs `AutoPkgInstaller.kext` 1.0.4 in the EFI,
+   `csr-active-config=0xA03` and `-autopkgbeta`.
+3. Reboot.
+
+Do not enable `WhateverGreen.kext` together with `WhateverXe.kext`. Do not use
+`AMFIPass`: WEX wants `AMFIAnchor.kext` + `AMFIAnchorInjector.kext` with AMFI
+left enabled.
+
+### Audio
+
+macOS 26 dropped `AppleHDA.kext`; `SimpleHDA.kext` restores the native stack
+so AppleALC can drive layout `143`. Load order is `Lilu → AppleALC →
+SimpleHDA`, and `Kernel > Quirks > DisableLinkeditJettison` must be `true`
+(it already is).
+
+If layout 143 is silent, try `alcid=13`, then `93`, before changing a kext.
+VoodooHDA 3.6.x in `/Library/Extensions` is the proven fallback: disable
+`AppleALC.kext` and `SimpleHDA.kext`, install VoodooHDA, run
+`sudo kmutil install --update-all`, approve it in Privacy & Security, reboot.
+
+### Wi-Fi watchdog
+
+`ForbiddenItlwm` can miss `SSM_EVENT_FW_LOADED` at boot (upstream #20). Install
+the one-shot watchdog that waits 240 s and toggles `en0` at most twice:
+
+```sh
+sudo sh tools/wifi-boot/install.sh     # remove: sudo sh tools/wifi-boot/uninstall.sh
+```
+
+### USB check
+
+`UTBMap.kext` is generated from `src/usb/ports.json`. The only unverified
+assignment is the USB-A connector (port 3). Confirm it on this unit:
+
+```sh
+./scripts/probe-usb.sh
+# plug a USB stick into USB-A, then
+./scripts/probe-usb.sh
+```
+
+The port that turns `CCS` is the one to use. If it differs, edit
+`src/usb/ports.json`, run `python3 scripts/make-efi.py`, and re-run verify.
+
+### Sleep
+
+Start with:
+
+```sh
+sudo pmset -a hibernatemode 0 standby 0 powernap 0 tcpkeepalive 0
+```
+
+Test one hour before trusting it. Details and the required BIOS settings are
+in [DESIGN](DESIGN.md#sleep-s0ix--deep-idle) and [BIOS](BIOS.md).
+
+## 7. Use the CI artifact
+
+`.github/workflows/build-kexts.yml` runs the same steps on `macos-26-intel`
+and uploads two artifacts:
+
+| Artifact | Contents |
+|---|---|
+| `7430-EFI` | a complete `EFI/` tree, custom kexts already inside |
+| `7430-custom-kexts` | the kexts we compile, plus `xe-toque.app` |
+
+```sh
+gh run list --workflow build-kexts --limit 1
+gh run download <run-id> -n 7430-EFI -D /tmp/7430-EFI
+```
+
+The artifact has **placeholder SMBIOS values**. Either personalize before
+uploading, or edit `EFI/OC/config.plist` → `PlatformInfo > Generic` after
+downloading. Copy `EFI/` to the root of a FAT32 stick, boot once with `-v`,
+then move it to the internal ESP.
+
+Build errors are collected in [TROUBLESHOOTING](TROUBLESHOOTING.md).
