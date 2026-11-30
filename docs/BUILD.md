@@ -51,18 +51,23 @@ releases.
 ## 4. Generate your SMBIOS and assemble the EFI
 
 Do **not** commit real serials. Generate them once with
-[GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) for `MacBookPro16,2`, then:
+[GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) for `MacBookPro16,2`, then
+store them outside the repo and build:
 
 ```sh
-SMBIOS_SERIAL=C02XXXXXXXXX \
-SMBIOS_MLB=C02XXXXXXXXXXXXXXX \
-SMBIOS_UUID=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX \
-SMBIOS_ROM=AABBCCDDEEFF \
-python3 ./scripts/make-efi.py
+./scripts/personalize.sh \
+  --serial C02XXXXXXXXX \
+  --mlb C02XXXXXXXXXXXXXXX \
+  --apply
 ```
 
-or pass `--serial/--mlb/--uuid/--rom`. Output is `out/EFI/` (the ESP root)
-plus `out/EFI.sha256`.
+`personalize.sh` validates the lengths, takes `SystemUUID` from `uuidgen` and
+`ROM` from the AX211 MAC address when they are omitted, and writes
+`config/private/smbios.env` (0600, gitignored). `--show` prints what is
+stored; `--rom`/`--uuid` override the defaults.
+
+`make-efi.py` also accepts `--smbios-file PATH` or the `SMBIOS_*` environment
+variables. Output is `out/EFI/` (the ESP root) plus `out/EFI.sha256`.
 
 ```sh
 ./scripts/verify.sh
@@ -96,13 +101,28 @@ native audio stack so AppleALC can drive layout `143`. Load order is
 `Lilu → AppleALC → SimpleHDA`. `Kernel > Quirks > DisableLinkeditJettison`
 must be `true` (it already is).
 
-## 7. USB map (manual, once)
+## 7. USB
 
-`USBToolBox.kext` is included but the machine-specific `UTBMap.kext` is not
-generated yet. Build it with [USBToolBox](https://github.com/USBToolBox/tool)
-from Windows or Linux, drop `UTBMap.kext` into `out/EFI/EFI/OC/Kexts/`, and add
-it after `USBToolBox.kext` in `Kernel > Add`. Until then macOS uses the
-firmware port map, which is enough to boot and install.
+Two kexts, both already in the EFI:
+
+- `XHCI-unsupported.kext` (ours, `kexts/`) injects `AppleUSBXHCISPT` for
+  `8086:51ed`. The Alder Lake-P PCH xHCI is not in Apple's own list, so
+  without it macOS never binds `AppleUSBXHCI` to the PCH controller.
+- `UTBMap.kext` is generated from `usb/ports.json` by
+  `scripts/make-utbmap.py` (called by `make-efi.py`). It keeps the map at 13
+  PCH ports, marks webcam/fingerprint/Bluetooth internal, and drops `SS04` so
+  the controller stays under macOS's 15-port limit. `XhciPortLimit` stays off.
+
+`usb/README.md` has the port table and how it was derived. To confirm the
+USB-A connector:
+
+```sh
+./scripts/probe-usb.sh
+# plug a USB stick into USB-A, then
+./scripts/probe-usb.sh
+```
+
+The port that turns `CCS` is the one in `usb/ports.json` (currently 3).
 
 ## Troubleshooting
 
@@ -121,7 +141,42 @@ done
 
 `build-kexts.sh` now fails fast if any of the three links is missing.
 
-## CI
+## 8. Wi-Fi alternative (A/B, not enabled)
 
-`.github/workflows/build-kexts.yml` runs the same steps on
-`macos-26-intel` and uploads `7430-EFI` and `7430-custom-kexts`.
+We ship `AirportItlwm-Tahoe` 2.4.0-alpha: native Wi-Fi, no root patch, but no
+AWDL. The published 1265U 7430 EFI instead runs **ForbiddenItlwm**
+(`retropineaple`, 0.7.0-alpha.4) with HE enabled and reports AirDrop working.
+To try it, replace `AirportItlwm.kext` with `ForbiddenItlwm.kext`
+(`MinKernel 25.0.0`) and use:
+
+```text
+itlwm_he=1
+-itlawdlcoexprobe -itlawdliface -itlawdlnativeup -itlawdlcoexrx
+-itlawdlcoextx -itlawdlcoexdata -itlawdlmitx -itlawdlelicit
+-itlawdlcaps -itlawdlsvcmerge -itlawdlawsync itlawdlintcoal=4
+-itlawdlcoexbatx -itlawdlcoexpeerpause -itlawdlcoexbatrace
+itlawdltxqueue=4096 -itlawdlnocoexmulti
+```
+
+One flag set at a time; keep the AirportItlwm EFI as the rollback.
+
+## 9. Use the CI artifact
+
+`.github/workflows/build-kexts.yml` runs the same steps on `macos-26-intel` and
+uploads two artifacts:
+
+| Artifact | Contents |
+|---|---|
+| `7430-EFI` | a complete `EFI/` tree, custom kexts already inside |
+| `7430-custom-kexts` | the kexts we compile, plus `xe-toque.app` |
+
+```sh
+gh run list --workflow build-kexts --limit 1
+gh run download <run-id> -n 7430-EFI -D /tmp/7430-EFI
+```
+
+The artifact has **placeholder SMBIOS values**. Either personalize before
+uploading (run `personalize.sh` locally, then copy its values in), or edit
+`EFI/OC/config.plist` → `PlatformInfo > Generic` after downloading. Copy
+`EFI/` to the root of a FAT32 USB stick, boot it once with `-v`, then move it
+to the internal ESP.

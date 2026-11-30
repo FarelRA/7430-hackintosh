@@ -113,6 +113,63 @@ else:
     fail = True
     print("  FAIL csr-active-config is", nv["csr-active-config"].hex())
 
+if d["Kernel"]["Quirks"].get("XhciPortLimit") is False:
+    print("  ok   XhciPortLimit is off (map is under 15 ports)")
+else:
+    fail = True
+    print("  FAIL XhciPortLimit must be false once a USB map is used")
+
+xhci = os.path.join(kext_dir, "XHCI-unsupported.kext", "Contents", "Info.plist")
+if os.path.isfile(xhci):
+    xd = plistlib.load(open(xhci, "rb"))
+    match = " ".join(
+        p.get("IOPCIPrimaryMatch", "") for p in xd.get("IOKitPersonalities", {}).values()
+    )
+    if "0x51ed8086" in match:
+        print("  ok   XHCI-unsupported claims the ADL-P PCH controller (8086:51ed)")
+    else:
+        fail = True
+        print("  FAIL XHCI-unsupported does not claim 8086:51ed")
+else:
+    fail = True
+    print("  FAIL XHCI-unsupported.kext is missing")
+
+utb = os.path.join(kext_dir, "UTBMap.kext", "Contents", "Info.plist")
+if os.path.isfile(utb):
+    ud = plistlib.load(open(utb, "rb"))
+    problems = []
+    per = ud.get("IOKitPersonalities", {})
+    if "XHCI" not in per:
+        problems.append("no XHCI personality")
+    for name, body in per.items():
+        props = body.get("IOProviderMergeProperties", {})
+        ports = props.get("ports", {})
+        nums = [int.from_bytes(v["port"], "little") for v in ports.values()]
+        if not nums:
+            problems.append(f"{name}: no ports")
+            continue
+        if len(nums) > 15:
+            problems.append(f"{name}: {len(nums)} ports (>15)")
+        if len(set(nums)) != len(nums):
+            problems.append(f"{name}: duplicate port numbers")
+        if int.from_bytes(props.get("port-count", b"\0\0\0\0"), "little") != max(nums):
+            problems.append(f"{name}: port-count mismatch")
+    if "XHCI" in per:
+        p = per["XHCI"]["IOProviderMergeProperties"]["ports"]
+        internal = {int.from_bytes(v["port"], "little") for v in p.values()
+                    if v.get("UsbConnector") == 255}
+        if not {6, 8, 10}.issubset(internal):
+            problems.append("webcam/fingerprint/Bluetooth (6,8,10) are not all internal")
+    if problems:
+        fail = True
+        for p in problems:
+            print("  FAIL USB map:", p)
+    else:
+        print(f"  ok   UTBMap: {len(per)} controller(s), ports within the 15-port limit")
+else:
+    fail = True
+    print("  FAIL UTBMap.kext is missing")
+
 serial = d["PlatformInfo"]["Generic"]["SystemSerialNumber"]
 placeholder = "GENERATE" in serial or len(serial) < 10
 if placeholder:

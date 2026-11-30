@@ -19,6 +19,7 @@ import hashlib
 import os
 import plistlib
 import shutil
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +35,7 @@ KEXTS = [
     ("VirtualSMC.kext", "", ""),
     ("SMCBatteryManager.kext", "", ""),
     ("SMCProcessor.kext", "", ""),
+    ("SMCDellSensors.kext", "", ""),
     ("WhateverXe.kext", "", ""),
     ("AMFIAnchor.kext", "20.0.0", "25.99.99"),
     ("AMFIAnchorInjector.kext", "20.0.0", "25.99.99"),
@@ -49,7 +51,9 @@ KEXTS = [
     ("VoodooI2CHID.kext", "", ""),
     ("VoodooInjector.kext", "", ""),
     ("VoodooPS2Controller.kext", "", ""),
+    ("XHCI-unsupported.kext", "", ""),
     ("USBToolBox.kext", "", ""),
+    ("UTBMap.kext", "", ""),
     ("AirportItlwm.kext", "25.0.0", ""),
     ("IntelBluetoothFirmware.kext", "", ""),
     ("IntelBTPatcher.kext", "", ""),
@@ -137,6 +141,7 @@ def sha256(path: str) -> str:
 def find_kext(bundle: str) -> str | None:
     candidates = [
         os.path.join(ROOT, "out", "kexts", bundle),
+        os.path.join(ROOT, "kexts", bundle),
         os.path.join(ROOT, "vendor", "AMFIAnchor", "Injectors", bundle),
     ]
     candidates += glob.glob(os.path.join(RELEASES, "*", "payload", "**", bundle), recursive=True)
@@ -171,13 +176,55 @@ def copy_kext(src: str, bundle: str, dest: str) -> None:
     shutil.copytree(src, dst, symlinks=True)
 
 
+def read_smbios_file(path: str) -> dict[str, str]:
+    """Read KEY=VALUE lines (config/private/smbios.env)."""
+    values: dict[str, str] = {}
+    with open(path, "r", encoding="utf-8") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[len("export "):]
+            if "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            values[key.strip()] = val.strip().strip('"').strip("'")
+    return values
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--serial", default=os.environ.get("SMBIOS_SERIAL", "GENERATE_YOUR_OWN"))
-    ap.add_argument("--mlb", default=os.environ.get("SMBIOS_MLB", "GENERATE_YOUR_OWN"))
-    ap.add_argument("--uuid", default=os.environ.get("SMBIOS_UUID", "00000000-0000-0000-0000-000000000000"))
-    ap.add_argument("--rom", default=os.environ.get("SMBIOS_ROM", "001122334455"))
+    ap.add_argument("--serial", help="SystemSerialNumber")
+    ap.add_argument("--mlb", help="MLB")
+    ap.add_argument("--uuid", help="SystemUUID")
+    ap.add_argument("--rom", help="ROM as 12 hex digits")
+    ap.add_argument("--smbios-file", default=os.environ.get("SMBIOS_FILE"),
+                    help="KEY=VALUE file, e.g. config/private/smbios.env")
     args = ap.parse_args()
+
+    file_values = read_smbios_file(args.smbios_file) if args.smbios_file else {}
+
+    def resolve(cli: str | None, key: str, default: str) -> str:
+        if cli:
+            return cli
+        if file_values.get(key):
+            return file_values[key]
+        return os.environ.get(key, default)
+
+    serial = resolve(args.serial, "SMBIOS_SERIAL", "GENERATE_YOUR_OWN")
+    mlb = resolve(args.mlb, "SMBIOS_MLB", "GENERATE_YOUR_OWN")
+    uuid = resolve(args.uuid, "SMBIOS_UUID", "00000000-0000-0000-0000-000000000000")
+    rom = resolve(args.rom, "SMBIOS_ROM", "001122334455")
+
+    try:
+        rom_bytes = bytes.fromhex(rom)
+    except ValueError:
+        print(f"error: ROM must be hex, got {rom!r}", file=sys.stderr)
+        return 1
+    if len(rom_bytes) != 6:
+        print(f"error: ROM must be 6 bytes (12 hex digits), got {rom!r}", file=sys.stderr)
+        return 1
 
     oc_base = os.path.join(RELEASES, "opencore", "payload", "X64", "EFI")
     if not os.path.isdir(oc_base):
@@ -225,6 +272,15 @@ def main() -> int:
             missing_acpi.append(name)
     if missing_acpi:
         print(f"warning: missing ACPI files: {', '.join(missing_acpi)}", file=sys.stderr)
+
+    # --- USB map ------------------------------------------------------------
+    # Regenerate UTBMap from usb/ports.json so the EFI always matches the spec.
+    utbmap = os.path.join(ROOT, "scripts", "make-utbmap.py")
+    if os.path.isfile(utbmap):
+        run = subprocess.run([sys.executable, utbmap], capture_output=True, text=True)
+        if run.returncode != 0:
+            sys.stderr.write(run.stdout + run.stderr)
+            return 1
 
     # --- Kexts -------------------------------------------------------------
     kext_out = os.path.join(efi, "OC", "Kexts")
@@ -325,10 +381,10 @@ def main() -> int:
 
     generic = cfg["PlatformInfo"]["Generic"]
     generic["SystemProductName"] = "MacBookPro16,2"
-    generic["SystemSerialNumber"] = args.serial
-    generic["MLB"] = args.mlb
-    generic["SystemUUID"] = args.uuid
-    generic["ROM"] = bytes.fromhex(args.rom)
+    generic["SystemSerialNumber"] = serial
+    generic["MLB"] = mlb
+    generic["SystemUUID"] = uuid
+    generic["ROM"] = rom_bytes
 
     with open(os.path.join(efi, "OC", "config.plist"), "wb") as f:
         plistlib.dump(cfg, f, sort_keys=False)

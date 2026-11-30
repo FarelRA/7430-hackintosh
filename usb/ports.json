@@ -1,0 +1,43 @@
+{
+  "_comment": [
+    "USB map for the Latitude 7430 2-in-1, read from this machine's ACPI namespace",
+    "and its live xHCI port registers (see usb/README.md). Port numbers are the",
+    "xHCI hardware port indexes that macOS enumerates once USBToolBox removes the",
+    "firmware's port definitions.",
+    "",
+    "UsbConnector values follow USBToolBox: 0 = USB 2 Type-A, 3 = USB 3 Type-A,",
+    "9 = USB-C with switch, 255 = internal."
+  ],
+  "controllers": [
+    {
+      "personality": "XHCI",
+      "match": { "IONameMatch": "XHCI" },
+      "comment": "Alder Lake-P PCH USB 3.2 xHCI, 8086:51ed (needs XHCI-unsupported.kext)",
+      "ports": [
+        { "name": "HS01", "port": 1, "type": 0, "comment": "PCH USB2" },
+        { "name": "HS02", "port": 2, "type": 0, "comment": "PCH USB2" },
+        { "name": "HS03", "port": 3, "type": 3, "comment": "USB-A 3.2 Gen 1 (PowerShare)" },
+        { "name": "HS04", "port": 4, "type": 0, "comment": "PCH USB2" },
+        { "name": "HS05", "port": 5, "type": 0, "comment": "PCH USB2" },
+        { "name": "HS06", "port": 6, "type": 255, "comment": "Integrated webcam 0c45:6a18" },
+        { "name": "HS07", "port": 7, "type": 0, "comment": "PCH USB2" },
+        { "name": "HS08", "port": 8, "type": 255, "comment": "Broadcom BCM58200 ControlVault" },
+        { "name": "HS09", "port": 9, "type": 0, "comment": "PCH USB2" },
+        { "name": "HS10", "port": 10, "type": 255, "comment": "Intel AX211 Bluetooth 8087:0033" },
+        { "name": "SS01", "port": 13, "type": 3, "comment": "USB-A 3.2 Gen 1 SuperSpeed" },
+        { "name": "SS02", "port": 14, "type": 3, "comment": "SuperSpeed" },
+        { "name": "SS03", "port": 15, "type": 3, "comment": "SuperSpeed" }
+      ]
+    },
+    {
+      "personality": "TXHC",
+      "match": { "IONameMatch": "TXHC" },
+      "comment": "Thunderbolt 4 USB controller, 8086:461e (the two USB-C ports)",
+      "ports": [
+        { "name": "HS01", "port": 1, "type": 9, "comment": "USB-C 1/2 USB2" },
+        { "name": "SS01", "port": 2, "type": 9, "comment": "USB-C 1 SuperSpeed" },
+        { "name": "SS02", "port": 3, "type": 9, "comment": "USB-C 2 SuperSpeed" }
+      ]
+    }
+  ]
+}

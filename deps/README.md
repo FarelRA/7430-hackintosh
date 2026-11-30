@@ -16,7 +16,7 @@ the pinned commit, then calls `scripts/fetch-releases.py` for the binaries.
 |---|---|---|
 | OpenCorePkg | 1.0.8 | bootloader |
 | Lilu | 1.7.2 | binary + SDK for AppleALC |
-| VirtualSMC | 1.3.8 | + SMCBatteryManager / SMCProcessor |
+| VirtualSMC | 1.3.8 | + SMCBatteryManager / SMCProcessor / SMCDellSensors |
 | WhateverXe | 0.8.6 | graphics kext |
 | WhateverXe-Graphics | 0.4.5 | signed payload pkg, installed in macOS |
 | AMFIAnchor | 0.1.2 | + codeless injector |
@@ -37,6 +37,8 @@ the pinned commit, then calls `scripts/fetch-releases.py` for the binaries.
 | IntelBluetoothFirmware | v2.4.0 | AX211 |
 | AirportItlwm-Tahoe | v2.4.0-alpha | only Tahoe build |
 | SimpleHDA | v1.0.2 | restores AppleHDA on Tahoe |
+| XHCI-unsupported | ours | `kexts/`, binds `AppleUSBXHCISPT` to `8086:51ed` |
+| UTBMap | generated | from `usb/ports.json`, not a download |
 
 ## Updating
 

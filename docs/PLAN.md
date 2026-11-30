@@ -279,3 +279,43 @@ unchanged.
    `scripts/fetch-releases.py` (hashes), `scripts/make-efi.py`,
    `scripts/verify.sh`; CI produces `out/EFI` on `macos-26-intel`.
 
+## 11. Amendments after the USB / cross-EFI review (2026-11-30, later)
+
+Two published 7430 EFIs were read against this machine: `iqsanfm/…` (i7-1265U,
+`46A8`, Tahoe 26.7.1 — the same SKU) and `NebbaGiveUp/…` (i7-1270P, `46A6`).
+The following supersede the USB parts of §5/WP1 and WP4.
+
+1. **`XHCI-unsupported.kext` is mandatory.** `8086:51ed` (ADL-P PCH xHCI) is
+   not in Apple's `AppleUSBXHCIPCI` list; the working 7430 EFIs ship the
+   RehabMan injector, and its 600-series personality covers `0x51ed8086`.
+   Without it macOS never attaches `AppleUSBXHCI` to the PCH controller. We
+   ship a focused, self-authored codeless kext in `kexts/`.
+2. **The ACPI declares 24 ports, the controller has 16.** Runtime namespace:
+   `HS01..HS10`, `USR1`, `USR2`, `SS01..SS04` (12 USB2 + 4 USB3). `USR1/2`
+   are redirection ports at hardware indexes 11/12, not connectors. macOS's
+   15-port limit would otherwise drop the SuperSpeed ports, so a map is
+   required; `SS04` (index 16) is the one port left out.
+3. **The USB map is generated, not manual.** `usb/ports.json` →
+   `scripts/make-utbmap.py` → `UTBMap.kext`, rebuilt by `make-efi.py`.
+   Internal ports 6 (webcam), 8 (BCM58200) and 10 (AX211 Bluetooth) are
+   `255`; the USB-A connector is port 3, matching the published 7430 map and
+   to be confirmed with `scripts/probe-usb.sh` on this unit.
+4. **Our I2C hotpatch stands.** The reference EFIs rename `_ADR`/`_CRS` and
+   re-declare them; on this machine `I2C0/I2C1` already expose `_ADR` at
+   runtime, so the simpler `_INI`→`XINI` + forced `_STA` approach in
+   `SSDT-7430-I2C` is sufficient. Both touch devices also carry
+   `_CID = PNP0C50`, and `TPL0._HID` resolves to `WCOM498D`, `TPD0._HID` to
+   `VEN_0488` — so VoodooI2CHID matches by `_CID`, as expected.
+5. **`-s0ixnogpureset` is not added by default.** S0ixStandby 0.5.19 skips
+   the GPU reset when WhateverXe reports `TGLS0SleepHookRouted`, and
+   `-s0ixecwake` is experimental (no lid wake on the reference laptop). `LID0`
+   has `_PRW`, so the default path should wake on lid.
+6. **Wi-Fi alternative documented.** The 1265U reference uses
+   ForbiddenItlwm 0.7.0-alpha.4 (`itlwm_he=1` + `-itlawdl*`) and reports
+   AirDrop working; we stay on AirportItlwm-Tahoe 2.4.0-alpha (no AWDL) for
+   now. `docs/BUILD.md` records the flag set for an A/B test.
+7. **SMBIOS is stored outside the repo.** `scripts/personalize.sh` writes
+   `config/private/smbios.env` (0600, gitignored), validates the lengths and
+   derives `ROM` from the AX211 MAC; `make-efi.py --smbios-file` consumes it.
+   `MacBookPro16,2` is confirmed by both reference EFIs.
+

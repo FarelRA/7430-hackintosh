@@ -34,6 +34,11 @@ license and copyright.
   BSD-3-Clause templates.
 - `SSDT-7430-I2C.dsl`, `SSDT-GPI0.dsl`, `SSDT-XOSI.dsl`, the scripts, and the
   custom ALC289 layout are original work in this repo (MIT).
+- `kexts/XHCI-unsupported.kext` is our own codeless injector. Its
+  `AppleUSBXHCISPT` personality follows the naming and probe settings
+  popularised by RehabMan's GPL-2.0 `XHCI-unsupported` kext, but only the
+  Alder Lake-P 600-series IDs are included. `usb/ports.json` was derived from
+  this machine's own ACPI namespace and port registers.
 - The NootedGreen-derived parts of the JulioNectar repo are under the
   "Thou Shalt Not Profit License 1.0" (non-commercial). This project only
   borrows the userspace `xe-toque` tool and does not redistribute NootedGreen.

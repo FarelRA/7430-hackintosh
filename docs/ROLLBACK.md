@@ -49,6 +49,15 @@ on Tahoe, so audio will be silent without it.
   one personality in `VoodooInjector` rather than the whole kext.
 - `-vi2c-force-polling` isolates GPIO interrupt problems from the event stack.
 
+## USB regression
+
+- Disable `UTBMap.kext` (keep `USBToolBox.kext`) to fall back to the firmware's
+  port list; SuperSpeed ports may disappear, but USB 2 stays alive.
+- If USB is gone entirely, check `XHCI-unsupported.kext` is enabled: the PCH
+  controller `8086:51ed` needs it or macOS never binds `AppleUSBXHCI`.
+- A single dead connector means a wrong port number: revert
+  `usb/ports.json`, rebuild, and re-check with `scripts/probe-usb.sh`.
+
 ## Sleep regression
 
 - Remove `SSDT-DEEPIDLE.aml` and `S0ixStandby.kext`; set

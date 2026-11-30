@@ -67,8 +67,11 @@ require. Do **not** use AMFIPass; keep AMFI enabled.
 ## SMBIOS
 
 Use `MacBookPro16,2`. Generate your own serials with GenSMBIOS and never commit
-`config.plist`. Pass them to `make-efi.py` with `--serial/--mlb/--uuid/--rom`
-or the `SMBIOS_*` environment variables.
+`config.plist`. `scripts/personalize.sh` stores them in
+`config/private/smbios.env` (0600, gitignored) and can build the EFI in one
+step; `make-efi.py` also accepts `--smbios-file`, `--serial/--mlb/--uuid/--rom`
+or the `SMBIOS_*` environment variables. The `ROM` value is the AX211 MAC
+address, which `personalize.sh` reads automatically.
 
 ## Kext order (why it matters)
 
@@ -78,7 +81,8 @@ or the `SMBIOS_*` environment variables.
 4. `AppleALC`, then `SimpleHDA` (Tahoe audio restore).
 5. `VoodooInput` (standalone, once), then `VoodooI2C`, `VoodooI2CHID`, then `VoodooInjector`.
 6. `VoodooPS2Controller` (+ `VoodooPS2Keyboard` only; do not load its embedded VoodooInput).
-7. `USBToolBox` (add `UTBMap` after it once you generate one).
+7. `XHCI-unsupported` (claims `8086:51ed`), then `USBToolBox` + `UTBMap`.
+   `UTBMap` must come after `USBToolBox`; it links against it.
 8. `AirportItlwm`, Intel Bluetooth stack, `S0ixStandby`.
 
 Never enable `WhateverGreen` together with `WhateverXe`.

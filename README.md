@@ -35,6 +35,7 @@ projects instead of forking one.
 | Audio restore | [SimpleHDA](https://github.com/laobamac/SimpleHDA) | brings AppleHDA back on Tahoe 26 |
 | Wi-Fi | [AirportItlwm-Tahoe](https://github.com/laobamac/itlwm) | AX211 native Wi-Fi |
 | Bluetooth | [IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) | AX211 Bluetooth |
+| USB | [USBToolBox](https://github.com/USBToolBox/kext) + **our map** | 15-port map, ADL-P PCH `51ed` binding |
 | Sleep | [S0ixStandby](https://github.com/labrouss/S0ixStandby) | Deep Idle sleep |
 | Touch tools | [xe-toque](https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe) | touchscreen gestures |
 
@@ -50,8 +51,8 @@ projects instead of forking one.
 # 3. build the custom kexts + tools (macOS only; CI does this too)
 ./scripts/build-kexts.sh
 
-# 4. generate SMBIOS, assemble out/EFI, verify
-python3 ./scripts/make-efi.py
+# 4. store SMBIOS outside the repo, assemble out/EFI, verify
+./scripts/personalize.sh --serial C02XXXXXXXXX --mlb C02XXXXXXXXXXXXXXX --apply
 ./scripts/verify.sh
 ```
 
@@ -66,6 +67,8 @@ SimpleHDA ordering, are in [`docs/BUILD.md`](docs/BUILD.md).
 ```
 acpi/src/        SSDT sources compiled by iasl
 audio/           custom ALC289 AppleALC layout
+kexts/           static codeless kexts (XHCI-unsupported)
+usb/             USB port map, source for UTBMap.kext
 patches/         VoodooInjector Info.plist overlay
 scripts/         fetch / build / assemble / verify
 deps/            pinned source commits + release hashes

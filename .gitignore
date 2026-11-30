@@ -6,6 +6,7 @@ dist/
 DerivedData/
 
 # firmware dumps and personal config
+config/private/
 acpi/dump/
 acpi/*.dat
 acpi/*.acpi

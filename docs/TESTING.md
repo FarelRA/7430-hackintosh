@@ -106,7 +106,15 @@ If lid wake fails, add `SSDT-LIDWAKE` from S0ixStandby and re-test.
 
 | Check | Expected |
 |---|---|
-| USB-A + USB-C | data + power, no dropouts |
+| PCH controller | `ioreg -rc AppleUSBXHCISPT` shows `8086:51ed` |
+| Port map | `ioreg -rc AppleUSBHostPort` → 13 PCH ports + 3 `TXHC` |
+| USB-A | USB 2 and USB 3 device both enumerate on port 3 |
+| USB-C | data on both ports (`TXHC` personality); unproven on Tahoe |
+| Bluetooth | port 10 is `UsbConnector = 255` (internal) |
+| Camera | UVC works in Photo Booth (port 6) |
 | NVMe | `diskutil list`, TRIM, no I/O errors |
-| Camera | UVC works in Photo Booth |
-| Fingerprint | **not supported** (BCM58200 is Linux-only) |
+| Fingerprint | **not supported** (BCM58200 is Linux-only), port 8 is internal |
+
+If USB-A dies after a change, the port number is wrong: re-run
+`./scripts/probe-usb.sh` on Linux with a stick plugged in and fix
+`usb/ports.json`.
