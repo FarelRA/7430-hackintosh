@@ -12,7 +12,7 @@ its own DSDT, codec dump and port registers.
 |---|---|
 | Model | Dell Latitude 7430 2-in-1 (chassis type 31) |
 | Board / SKU | `0G8YFK` A00 / `0B0C` |
-| CPU | Intel Core i7-1265U (6P + 8E, 12 threads) |
+| CPU | Intel Core i7-1265U (2P + 8E, 10 cores / 12 threads) |
 | iGPU | Intel Iris Xe `8086:46A8` rev `0x0C`, 96 EU |
 | RAM | 2 × 8 GB DDR4-3200, dual channel |
 | Panel | 1920×1080 eDP touch |
