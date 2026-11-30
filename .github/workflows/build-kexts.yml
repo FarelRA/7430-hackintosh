@@ -13,13 +13,21 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+
 jobs:
   build:
-    # GitHub's x86_64 macOS 26 runner. Fallbacks: macos-15-intel, macos-13.
+    # GitHub's x86_64 macOS 26 runner.
     runs-on: macos-26-intel
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out repository
+        uses: actions/checkout@v7
 
       - name: Cache pinned release binaries
         uses: actions/cache@v6
@@ -37,7 +45,15 @@ jobs:
           restore-keys: |
             brew-${{ runner.os }}-
 
-      - name: Toolchain
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@v6
+        with:
+          path: out/DerivedData
+          key: deriveddata-${{ runner.os }}-${{ hashFiles('deps/sources.lock', 'deps/releases.lock.json') }}
+          restore-keys: |
+            deriveddata-${{ runner.os }}-
+
+      - name: Show toolchain
         run: |
           xcodebuild -version
           clang --version
@@ -47,26 +63,29 @@ jobs:
       - name: Fetch pinned sources and releases
         run: ./scripts/fetch-deps.sh
 
-      - name: Cache Xcode DerivedData
-        uses: actions/cache@v6
-        with:
-          path: out/DerivedData
-          key: deriveddata-${{ runner.os }}-${{ hashFiles('deps/sources.lock', 'deps/releases.lock.json') }}
-          restore-keys: |
-            deriveddata-${{ runner.os }}-
-
-      - name: Compile ACPI (needs iasl)
+      - name: Install acpica
         run: |
-          brew install acpica >/dev/null 2>&1 || true
-          ./scripts/build-acpi.sh
+          brew install acpica
+          iasl -v
+
+      - name: Compile ACPI
+        run: ./scripts/build-acpi.sh
 
       - name: Build custom kexts and tools
         run: ./scripts/build-kexts.sh
 
       - name: Assemble EFI
+        run: python3 ./scripts/make-efi.py
+
+      - name: Verify EFI
+        # Exit 2 means only the placeholder SMBIOS serial is outstanding.
+        # That is expected in CI; every other non-zero code is a failure.
         run: |
-          python3 ./scripts/make-efi.py
-          ./scripts/verify.sh || test $? -eq 2   # placeholder serial is expected in CI
+          rc=0
+          ./scripts/verify.sh || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+            exit "$rc"
+          fi
 
       - name: Upload EFI
         uses: actions/upload-artifact@v7
