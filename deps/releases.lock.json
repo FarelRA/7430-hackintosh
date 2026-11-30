@@ -100,5 +100,17 @@
     "repo": "b00t0x/WhateverXe",
     "sha256": "81a1adff562bd7928cbfa6501a3ca625285474421b36ef2051fee56c63a80457",
     "tag": "0.8.6"
+  },
+  "whateverxe-graphics": {
+    "asset": "WhateverXe-Graphics-0.4.5.pkg",
+    "repo": "b00t0x/WhateverXe-Graphics",
+    "sha256": "f6ec2bdcc4d826d9b5be4858da5f4c1b79cc5872ee93ab0ba9abfc3609e9aa37",
+    "tag": "v0.4.5"
+  },
+  "whateverxe-graphics-autopkg": {
+    "asset": "AutoPkg-Assets.pkg",
+    "repo": "b00t0x/WhateverXe-Graphics",
+    "sha256": "7a56d4a2d92df4f1bba1c27eacf8a5e8208effc0493a83705d75a8e0f2188b2a",
+    "tag": "v0.4.5"
   }
 }

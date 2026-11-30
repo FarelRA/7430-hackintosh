@@ -38,7 +38,12 @@ clone() {
         git -C "$dir" fetch --depth 1 origin "$want" >/dev/null 2>&1 || \
           git -C "$dir" fetch origin >/dev/null 2>&1 || true
       fi
-      git -C "$dir" -c advice.detachedHead=false checkout -q "$want"
+      if ! git -C "$dir" -c advice.detachedHead=false checkout -q "$want" 2>/dev/null; then
+        # Shallow clones sometimes cannot fetch an arbitrary commit.
+        git -C "$dir" fetch --unshallow origin >/dev/null 2>&1 || \
+          git -C "$dir" fetch origin >/dev/null 2>&1 || true
+        git -C "$dir" -c advice.detachedHead=false checkout -q "$want"
+      fi
     fi
   fi
 }

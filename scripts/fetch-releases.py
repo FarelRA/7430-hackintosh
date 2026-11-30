@@ -38,15 +38,19 @@ def download(url: str, out: str) -> None:
     os.replace(tmp, out)
 
 
-def extract(archive: str, dest: str, force: bool) -> None:
+def materialize(archive: str, dest: str, force: bool) -> None:
+    """Extract a zip, or copy a single-file asset (pkg/dmg) into payload/."""
     marker = os.path.join(dest, ".extracted")
     if os.path.exists(marker) and not force:
         return
     if os.path.isdir(dest):
         shutil.rmtree(dest)
     os.makedirs(dest)
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(dest)
+    if zipfile.is_zipfile(archive):
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(dest)
+    else:
+        shutil.copy2(archive, os.path.join(dest, os.path.basename(archive)))
     with open(marker, "w") as f:
         f.write(os.path.basename(archive) + "\n")
 
@@ -73,7 +77,7 @@ def main() -> int:
             if args.force or not os.path.isfile(archive):
                 download(url, archive)
             digest = sha256(archive)
-            extract(archive, os.path.join(out_dir, "payload"), args.force)
+            materialize(archive, os.path.join(out_dir, "payload"), args.force)
             lock[name] = {
                 "repo": e["repo"],
                 "tag": e["tag"],

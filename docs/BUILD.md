@@ -74,8 +74,13 @@ The EFI only contains `WhateverXe.kext` + AMFIAnchor. The signed graphics
 payloads are installed **inside macOS**:
 
 1. Boot Tahoe with `csr-active-config=0x803` (already set).
-2. Open the pinned `WhateverXe-Graphics-0.4.5.pkg` from
-   <https://github.com/b00t0x/WhateverXe-Graphics/releases>.
+2. Open the pinned package that `fetch-deps.sh` downloaded:
+
+   ```sh
+   open vendor/releases/whateverxe-graphics/payload/WhateverXe-Graphics-0.4.5.pkg
+   ```
+
+   (`AutoPkg-Assets.pkg` is in the same directory for fresh installs.)
 3. Reboot.
 
 Do not enable `WhateverGreen.kext` together with `WhateverXe.kext`. Do not use
