@@ -1,24 +1,7 @@
-# cloned upstreams and build output
 vendor/
 out/
-build/
-dist/
-DerivedData/
-
-# firmware dumps and personal config
-config/private/
-acpi/dump/
-acpi/*.dat
-acpi/*.acpi
-acpi/*.dsl
-acpi/*.hex
-acpi/aml/
-audio/*codec*.txt
-config/config.plist
-config/EFI/
-*.aml
-
-# OS cruft
+local/*
+!local/README.md
+__pycache__/
 .DS_Store
 *.swp
-__pycache__/
