@@ -125,8 +125,7 @@ with `LayoutID` changed to **143**; `Platforms143.xml` is `Platforms13.xml`.
 Layout 13 references `PathMapID 13`, so that value stays 13 inside both files;
 AppleALC selects the platform by the file `Id` (143).
 
-From the local `audio/alc289-codec.txt` codec dump (ALC289, subsystem
-`1028:0B0C`; gitignored):
+From the local ALC289 codec dump (subsystem `1028:0B0C`):
 
 | Function | Pin | Path |
 |---|---|---|
