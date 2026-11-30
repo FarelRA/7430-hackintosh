@@ -45,10 +45,18 @@ if [ -d "$VOODOO_INPUT_SRC" ] && [ ! -d "$VOODOO_INPUT_DIR/VoodooInput.kext" ]; 
   cp -R "$VOODOO_INPUT_SRC" "$VOODOO_INPUT_DIR/"
 fi
 
-# --- Lilu (headers + libkmod for AppleALC) ---------------------------------
-build_xcode Lilu "$DEPS/Lilu/Lilu.xcodeproj" Lilu
+# --- Lilu (release binary + source SDK for AppleALC) ----------------------
+# The release kext has no Headers/Library, so seed them from the pinned source
+# tree. This is what acidanthera's own build workflow does.
+LILU_RELEASE="$DEPS/releases/lilu/payload/Lilu.kext"
+[ -d "$LILU_RELEASE" ] || { echo "Lilu release missing; run scripts/fetch-deps.sh"; exit 1; }
+rm -rf "$OUT/Lilu.kext"
+cp -R "$LILU_RELEASE" "$OUT/"
 rm -rf "$DEPS/AppleALC/Lilu.kext"
-cp -R "$OUT/Lilu.kext" "$DEPS/AppleALC/Lilu.kext"
+cp -R "$LILU_RELEASE" "$DEPS/AppleALC/Lilu.kext"
+mkdir -p "$DEPS/AppleALC/Lilu.kext/Contents/Resources"
+cp -R "$DEPS/Lilu/Lilu/Headers" "$DEPS/AppleALC/Lilu.kext/Contents/Resources/"
+cp -R "$DEPS/Lilu/Lilu/Library" "$DEPS/AppleALC/Lilu.kext/Contents/Resources/"
 
 # --- AppleALC with our ALC289 layout --------------------------------------
 if [ -x "$ROOT/scripts/apply-audio-layout.sh" ]; then
