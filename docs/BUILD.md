@@ -124,23 +124,6 @@ USB-A connector:
 
 The port that turns `CCS` is the one in `usb/ports.json` (currently 3).
 
-## Troubleshooting
-
-### `fatal error: 'stdint.h' file not found` (AppleALC)
-
-AppleALC's kernel target uses `KERNEL_EXTENSION_HEADER_SEARCH_PATHS =
-$(PROJECT_DIR)/MacKernelSDK/Headers` and Xcode compiles with `-nostdinc`.
-`fetch-deps.sh` links `MacKernelSDK` into `Lilu`, `VoodooI2C` **and**
-`AppleALC`; if you build from a partial tree, create the missing links:
-
-```sh
-for r in Lilu VoodooI2C AppleALC; do
-  ln -sfn ../MacKernelSDK "vendor/$r/MacKernelSDK"
-done
-```
-
-`build-kexts.sh` now fails fast if any of the three links is missing.
-
 ## 8. Wi-Fi alternative (A/B, not enabled)
 
 We ship `AirportItlwm-Tahoe` 2.4.0-alpha: native Wi-Fi, no root patch, but no
@@ -180,3 +163,20 @@ uploading (run `personalize.sh` locally, then copy its values in), or edit
 `EFI/OC/config.plist` → `PlatformInfo > Generic` after downloading. Copy
 `EFI/` to the root of a FAT32 USB stick, boot it once with `-v`, then move it
 to the internal ESP.
+
+## Troubleshooting
+
+### `fatal error: 'stdint.h' file not found` (AppleALC)
+
+AppleALC's kernel target uses `KERNEL_EXTENSION_HEADER_SEARCH_PATHS =
+$(PROJECT_DIR)/MacKernelSDK/Headers` and Xcode compiles with `-nostdinc`.
+`fetch-deps.sh` links `MacKernelSDK` into `Lilu`, `VoodooI2C` **and**
+`AppleALC`; if you build from a partial tree, create the missing links:
+
+```sh
+for r in Lilu VoodooI2C AppleALC; do
+  ln -sfn ../MacKernelSDK "vendor/$r/MacKernelSDK"
+done
+```
+
+`build-kexts.sh` now fails fast if any of the three links is missing.

@@ -203,7 +203,12 @@ def main() -> int:
                     help="KEY=VALUE file, e.g. config/private/smbios.env")
     args = ap.parse_args()
 
-    file_values = read_smbios_file(args.smbios_file) if args.smbios_file else {}
+    file_values: dict[str, str] = {}
+    if args.smbios_file:
+        if not os.path.isfile(args.smbios_file):
+            print(f"error: SMBIOS file not found: {args.smbios_file}", file=sys.stderr)
+            return 1
+        file_values = read_smbios_file(args.smbios_file)
 
     def resolve(cli: str | None, key: str, default: str) -> str:
         if cli:
