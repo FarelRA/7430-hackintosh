@@ -344,5 +344,23 @@ Reference A is [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanf
 7. **S0ixStandby is v0.6.1**, newer than either reference (0.5.19).
 8. **Kept deliberately:** our own ACPI (no Olarila DSDT replacement), AppleALC
    layout 143 + SimpleHDA (VoodooHDA is the fallback), VoodooInjector (ALPS,
-   not Synaptics/VoodooRMI), CpuTopologyRebuild, SIP `0x803`.
+   not Synaptics/VoodooRMI), SIP `0x803`.
+
+## 13. Final rulings (2026-11-30, last)
+
+`docs/COMPARISON.md` has the full decision log. Summary:
+
+1. **Every kext is built from the tip of its default branch.** No release
+   fallbacks; only OpenCore and WhateverXe-Graphics are binaries.
+2. **IntelHybridCores** (`hcpower=4,2`) replaces CpuTopologyRebuild.
+3. **SMCDellDDV** replaces SMCDellSensors for fan RPM and temperatures.
+4. **DeviceProperties merged:** ISH `compatible = pci8086,a182` and audio
+   `AFGLowPowerState` added.
+5. **Lid wake is `LID0._PRW`** (real GPE `EEAC(0x03,0)`, level 3);
+   `-s0ixecwake` removed.
+6. **Wi-Fi boot stall** handled by `tools/wifi-boot` (upstream #20 is still
+   open in 0.7.0-beta.1).
+7. **VoodooInput jumpfix not applied:** its cause was SMCDellDDV's shared
+   workloop, fixed in 1.0.5; we build 1.0.8.
+8. **BIOS settings documented** in `docs/BIOS.md`.
 

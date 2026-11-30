@@ -107,6 +107,8 @@ pmset sleepnow
 | Wake | power button; lid if possible |
 | GPU after wake | Metal still works, no panic, no GT reset |
 | Battery | percentage + time remaining (ECEnabler + SMCBatteryManager) |
+| Fan / temps | `SMCDellDDV` loaded; fan RPM in iStat/Mac Fan (`-ddvoff` to compare) |
+| Scheduler | `IntelHybridCores` loaded; `hcpower=4,2` in boot-args |
 | Idle power | `powermetrics --samplers cpu_power` sane |
 
 If lid wake fails, add `SSDT-LIDWAKE` from S0ixStandby and re-test.

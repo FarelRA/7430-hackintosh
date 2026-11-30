@@ -21,8 +21,8 @@ Aniket601/Universal-AlderLake-IrisXe, BSD-3-Clause).
 ```text
 -v keepsyms=1 debug=0x100 npci=0x2000
 -allow3d -disablegfxfirmware -igfxdvmt
--wex-s0-csb-resync -s0ixnogpureset -s0ixecwake
--btleadv -itlawdlnocoexmulti itlwm_he=1
+-wex-s0-csb-resync -s0ixnogpureset
+-btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2
 alcid=143
 ```
 
@@ -32,13 +32,15 @@ alcid=143
 | `-allow3d` | WEX 3D acceleration |
 | `-disablegfxfirmware` | required on this GPU (GuC load fails otherwise) |
 | `-igfxdvmt` | DVMT is fixed at 60 MB on this Dell |
-| `-wex-s0-csb-resync` | keeps GPU CSB state across Deep Idle (needs the patched WEX we build) |
+| `-wex-s0-csb-resync` | keeps GPU CSB state across Deep Idle (patched WEX build) |
 | `-s0ixnogpureset` | let the retained CSB survive; pair with the WEX patch |
-| `-s0ixecwake` | keep the EC GPE armed so EC events can wake |
 | `-btleadv` | BTLEAdvFixup: Bluetooth LE advertising for AirDrop |
 | `-itlawdlnocoexmulti` | AirDrop shares the radio channel by default; this restores ~345 Mbps download |
 | `itlwm_he=1` | Wi-Fi 6 on ForbiddenItlwm |
+| `hcpower=4,2` | IntelHybridCores: P/E mode 4 on battery, 2 on charger |
 | `alcid=143` | our custom ALC289 layout (fallback 13, then 93) |
+
+Lid wake comes from `LID0._PRW`, so `-s0ixecwake` is not set.
 
 Add `-vi2c-force-polling` **only** if the trackpad/touchscreen do not get
 interrupts with the default GpioInt path.
@@ -62,8 +64,15 @@ hda-gfx                   = "onboard-1"
 ### Audio — `PciRoot(0x0)/Pci(0x1F,0x3)`
 
 ```text
-layout-id = 8F000000   # 143 little-endian
-hda-gfx   = "onboard-1"
+layout-id         = 8F000000   # 143 little-endian
+hda-gfx           = "onboard-1"
+AFGLowPowerState = 00000000
+```
+
+### Integrated Sensor Hub — `PciRoot(0x0)/Pci(0x17,0x0)`
+
+```text
+compatible = "pci8086,a182"
 ```
 
 ## SIP
@@ -83,8 +92,9 @@ address, which `personalize.sh` reads automatically.
 ## Kext order (why it matters)
 
 1. `Lilu` — everything else hooks it.
-2. `VirtualSMC` + `SMCBatteryManager` + `SMCProcessor`.
+2. `VirtualSMC` + `SMCBatteryManager` + `SMCProcessor` + `SMCDellDDV`.
 3. `WhateverXe`, then `AMFIAnchor`, then `AMFIAnchorInjector` (codeless).
+   `IntelHybridCores` comes with the CPU/kext block.
 4. `AppleALC`, then `SimpleHDA` (Tahoe audio restore).
 5. `VoodooInput` (standalone, once), then `VoodooI2C`, `VoodooI2CHID`, then `VoodooInjector`.
 6. `VoodooPS2Controller` (+ `VoodooPS2Keyboard` only; do not load its embedded VoodooInput).

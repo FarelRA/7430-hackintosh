@@ -36,7 +36,7 @@ KEXTS = [
     ("VirtualSMC.kext", "", ""),
     ("SMCBatteryManager.kext", "", ""),
     ("SMCProcessor.kext", "", ""),
-    ("SMCDellSensors.kext", "", ""),
+    ("SMCDellDDV.kext", "", ""),
     ("WhateverXe.kext", "", ""),
     ("AMFIAnchor.kext", "20.0.0", "25.99.99"),
     ("AMFIAnchorInjector.kext", "20.0.0", "25.99.99"),
@@ -44,7 +44,7 @@ KEXTS = [
     ("ECEnabler.kext", "", ""),
     ("RestrictEvents.kext", "", ""),
     ("CpuTscSync.kext", "", ""),
-    ("CpuTopologyRebuild.kext", "", ""),
+    ("IntelHybridCores.kext", "", ""),
     ("AppleALC.kext", "", ""),
     ("SimpleHDA.kext", "25.0.0", ""),
     ("VoodooInput.kext", "", ""),
@@ -128,6 +128,7 @@ TOOLS = ["OpenShell.efi"]
 
 GPU_PATH = "PciRoot(0x0)/Pci(0x2,0x0)"
 AUDIO_PATH = "PciRoot(0x0)/Pci(0x1F,0x3)"
+ISH_PATH = "PciRoot(0x0)/Pci(0x17,0x0)"
 AUDIO_LAYOUT = 143
 
 STOLEN_MEM_60MB = bytes.fromhex("0000C003")
@@ -147,14 +148,10 @@ def sha256(path: str) -> str:
 
 
 def find_kext(bundle: str) -> str | None:
-    candidates = [
-        os.path.join(ROOT, "out", "kexts", bundle),
-        os.path.join(ROOT, "kexts", bundle),
-        os.path.join(ROOT, "vendor", "AMFIAnchor", "Injectors", bundle),
-    ]
-    candidates += glob.glob(os.path.join(RELEASES, "*", "payload", "**", bundle), recursive=True)
-    candidates += glob.glob(os.path.join(RELEASES, "*", "payload", bundle), recursive=True)
-    for c in candidates:
+    # Only source-built kexts and the static codeless ones in kexts/.
+    # No release fallbacks: build-kexts.sh must produce everything.
+    for c in (os.path.join(ROOT, "out", "kexts", bundle),
+              os.path.join(ROOT, "kexts", bundle)):
         if os.path.isdir(c):
             return c
     return None
@@ -377,9 +374,13 @@ def main() -> int:
             "model": "Intel Iris Xe Graphics",
         },
         AUDIO_PATH: {
+            "AFGLowPowerState": b"\x00\x00\x00\x00",
             "hda-gfx": "onboard-1",
             "layout-id": AUDIO_LAYOUT.to_bytes(4, "little"),
         },
+        # Integrated Sensor Hub: the reference build binds it with the same
+        # compatible string so macOS treats it as a known ISH.
+        ISH_PATH: {"compatible": "pci8086,a182"},
     }
     cfg["DeviceProperties"]["Delete"] = {}
 
@@ -387,8 +388,8 @@ def main() -> int:
     nvram["boot-args"] = (
         "-v keepsyms=1 debug=0x100 npci=0x2000 "
         "-allow3d -disablegfxfirmware -igfxdvmt "
-        "-wex-s0-csb-resync -s0ixnogpureset -s0ixecwake "
-        "-btleadv -itlawdlnocoexmulti itlwm_he=1 "
+        "-wex-s0-csb-resync -s0ixnogpureset "
+        "-btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2 "
         f"alcid={AUDIO_LAYOUT}"
     )
     nvram["csr-active-config"] = (0x803).to_bytes(4, "little")

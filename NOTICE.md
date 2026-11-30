@@ -22,6 +22,7 @@ license and copyright.
 | Wi-Fi + AirDrop | [retropineaple/ForbiddenItlwm](https://github.com/retropineaple/ForbiddenItlwm) | see upstream |
 | Bluetooth | [OpenIntelWireless/IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) | GPL-2.0 |
 | VirtualSMC | [acidanthera/VirtualSMC](https://github.com/acidanthera/VirtualSMC) | BSD-3-Clause |
+| P/E scheduler | [rodgod-rr/IntelHybridCores](https://github.com/rodgod-rr/IntelHybridCores) | MIT |
 | Battery EC | [averycblack/ECEnabler](https://github.com/averycblack/ECEnabler) | see upstream |
 | USB mapping | [USBToolBox](https://github.com/USBToolBox/kext) | see upstream |
 | ACPI samples | [acidanthera/OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) | BSD-3-Clause |
@@ -42,6 +43,10 @@ license and copyright.
   `start()` fix come from
   [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
   (see `docs/COMPARISON.md`). VoodooPS2 and VoodooGPIO are GPL-2.0.
+- `kexts/SMCDellDDV-src` is the read-only VirtualSMC fan/temperature plugin
+  from [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh);
+  that repo carries no license file, so treat it as "all rights reserved by
+  its author" and keep the attribution.
 - `kexts/XHCI-unsupported.kext` is our own codeless injector. Its
   `AppleUSBXHCISPT` personality follows the naming and probe settings
   popularised by RehabMan's GPL-2.0 `XHCI-unsupported` kext, but only the

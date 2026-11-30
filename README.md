@@ -37,12 +37,13 @@ projects instead of forking one.
 | Bluetooth | [IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) + BTLEAdvFixup | AX211 Bluetooth + BLE advertising |
 | USB | [USBToolBox](https://github.com/USBToolBox/kext) + **our map** | 15-port map, ADL-P PCH `51ed` binding |
 | Sleep | [S0ixStandby](https://github.com/labrouss/S0ixStandby) | Deep Idle sleep |
+| Scheduling | [IntelHybridCores](https://github.com/rodgod-rr/IntelHybridCores) | P/E core affinity (`hcpower=4,2`) |
+| Sensors | **SMCDellDDV** (`kexts/`) | Dell WMI fan RPM + temperatures |
 | Touch tools | [xe-toque](https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe) | touchscreen gestures |
 
-Most kexts are compiled from the **tip of each upstream default branch**
-(pinned by commit in `deps/sources.lock`), not from the last tagged release:
-Lilu, VirtualSMC, NVMeFix, RestrictEvents, BlueToolFixup, VoodooPS2,
-VoodooInput, VoodooI2C, AppleALC, IntelBluetoothFirmware and WhateverXe.
+**Every kext is compiled from the tip of its upstream default branch**, pinned
+by commit in `deps/sources.lock`. There are no release fallbacks: only
+OpenCore and the WhateverXe-Graphics package are binaries.
 `./scripts/fetch-deps.sh --latest` moves every pin forward.
 [`docs/COMPARISON.md`](docs/COMPARISON.md) records the cross-check against the
 two other published 7430 EFIs.
@@ -78,6 +79,7 @@ audio/           custom ALC289 AppleALC layout
 kexts/           static codeless kexts (XHCI-unsupported)
 usb/             USB port map, source for UTBMap.kext
 patches/         VoodooInjector plist, VoodooPS2 and WhateverXe patches
+tools/           wifi-boot watchdog (userspace, macOS)
 scripts/         fetch / build / assemble / verify
 deps/            pinned source commits + release hashes
 config/          config.plist template + boot args

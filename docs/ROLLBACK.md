@@ -48,8 +48,9 @@ the previous WEX release (0.8.5 / 0.8.3).
 
 - Clear `Kernel > Emulate > Cpuid1Data` and `Cpuid1Mask` to go back to the
   native Alder Lake CPUID. S0ix drops to 0 % but the machine boots normally.
-- Drop `-s0ixnogpureset -s0ixecwake` and remove `S0ixStandby.kext` +
-  `SSDT-DEEPIDLE.aml` if sleep misbehaves.
+- Drop `-s0ixnogpureset` and remove `S0ixStandby.kext` + `SSDT-DEEPIDLE.aml`
+  if sleep misbehaves.
+- If lid wake fails, add `-s0ixecwake` (EC GPE) before touching the SSDT.
 
 ## Audio regression
 

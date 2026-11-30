@@ -37,25 +37,29 @@ branch, recorded in `deps/sources.lock`):
 
 | Output | Source | Note |
 |---|---|---|
-| `Lilu.kext` | acidanthera/Lilu | also the SDK headers AppleALC compiles against |
-| `VirtualSMC.kext` + `SMCBatteryManager` / `SMCProcessor` / `SMCDellSensors` | acidanthera/VirtualSMC | |
-| `NVMeFix.kext`, `RestrictEvents.kext`, `BlueToolFixup.kext` | acidanthera | |
+| `Lilu.kext` | acidanthera/Lilu | also the SDK headers every other kext compiles against |
+| `VirtualSMC.kext` + `SMCBatteryManager` / `SMCProcessor` | acidanthera/VirtualSMC | |
+| `NVMeFix`, `RestrictEvents`, `BrightnessKeys`, `CpuTscSync`, `ECEnabler` | acidanthera / averycblack | |
+| `BlueToolFixup.kext` | acidanthera/BrcmPatchRAM | |
 | `VoodooPS2Controller.kext` | acidanthera/VoodooPS2 + `patches/voodoops2-shutfix.patch` | keyboard survives a warm restart |
 | `VoodooInput.kext` | acidanthera/VoodooInput | one standalone copy, loaded before VoodooI2C/VoodooPS2 |
 | `AppleALC.kext` | acidanthera/AppleALC + `audio/ALC289/layout143.xml` | our ALC289 layout |
 | `VoodooI2C.kext` + `VoodooI2CHID.kext` | VoodooI2C/VoodooI2C | VoodooGPIO TigerLake-LP `start()` fix is applied here |
-| `VoodooInjector.kext` | Qonfused/VoodooInjector + `patches/voodooinjector/Info.plist` | per-device personalities for ALPS + Wacom |
+| `VoodooInjector.kext` | Qonfused/VoodooInjector + `patches/voodooinjector/Info.plist` | ALPS + Wacom personalities |
 | `IntelBluetoothFirmware.kext` | OpenIntelWireless | AX211 firmware |
+| `ForbiddenItlwm.kext` + `BTLEAdvFixup.kext` | retropineaple/ForbiddenItlwm | Tahoe build |
+| `SimpleHDA.kext` | laobamac/SimpleHDA | restores AppleHDA on Tahoe |
+| `IntelHybridCores.kext` | rodgod-rr/IntelHybridCores | P/E scheduler |
+| `SMCDellDDV.kext` | `kexts/SMCDellDDV-src` | Dell WMI fan/temperature |
+| `AMFIAnchor.kext` + injector | b00t0x/AMFIAnchor | injector is codeless |
 | `WhateverXe.kext` | b00t0x/WhateverXe + `patches/whateverxe-csb-resync.patch` | makes `-wex-s0-csb-resync` real |
 | `S0ixStandby.kext` | labrouss/S0ixStandby | Deep Idle sleep |
+| `USBToolBox.kext` | USBToolBox/kext | + generated `UTBMap` |
 | `xe-toque.app` | JulioNectar/XPS13Plus | touchscreen gestures (userspace) |
 
-Pre-built releases (no patch, no newer source needed): OpenCore, AMFIAnchor +
-injector, BrightnessKeys, CpuTscSync, CpuTopologyRebuild, ECEnabler,
-USBToolBox, SimpleHDA, WhateverXe-Graphics, ForbiddenItlwm + BTLEAdvFixup.
-They stay in `deps/releases.json` so an EFI can still be assembled on Linux
-without Xcode; a source build in `out/kexts/` always wins over the release
-copy.
+There is **no release fallback**. `make-efi.py` only looks in `out/kexts/`
+and `kexts/`; if a kext is missing, the build failed. Only OpenCore and the
+WhateverXe-Graphics package are release binaries.
 
 ## 4. Generate your SMBIOS and assemble the EFI
 
@@ -143,11 +147,11 @@ The port that turns `CCS` is the one in `usb/ports.json` (currently 3).
 
 ## 8. Wi-Fi and AirDrop
 
-`ForbiddenItlwm.kext` 0.7.0-beta.1 (Tahoe build, `MinKernel 25.0.0`)
-replaces `AirportItlwm.kext` and adds AWDL, so AirDrop/Handoff work.
-`BTLEAdvFixup.kext` 0.9.9 supplies Bluetooth LE advertising and **replaces
+`ForbiddenItlwm.kext` (Tahoe build, `MinKernel 25.0.0`) replaces
+`AirportItlwm.kext` and adds AWDL, so AirDrop/Handoff work.
+`BTLEAdvFixup.kext` supplies Bluetooth LE advertising and **replaces
 `IntelBTPatcher.kext`** — both hook the same function and Lilu panics if two
-plugins do.
+plugins do. Both are built from source by `build-kexts.sh`.
 
 From 0.7.0-alpha.2 the AirDrop flag set is on by default, so the only flags
 we add are:
@@ -159,9 +163,15 @@ itlwm_he=1               # Wi-Fi 6
 ```
 
 Known upstream issues: Wi-Fi can miss `SSM_EVENT_FW_LOADED` on boot and need
-a toggle (issue #20), and reconnecting after sleep takes 40–60 s. If the boot
-stall bites, add a one-shot LaunchDaemon that toggles `en0` when the event is
-missing. Before a macOS update, boot once **without** `-btleadv`.
+a toggle (issue #20), and reconnecting after sleep takes 40–60 s. `tools/wifi-boot/`
+installs a one-shot LaunchDaemon that waits 240 s and then toggles `en0` at
+most twice:
+
+```sh
+sudo sh tools/wifi-boot/install.sh     # remove: uninstall.sh
+```
+
+Before a macOS update, boot once **without** `-btleadv`.
 
 Rollback: put `AirportItlwm.kext` back (drop `-btleadv`) — see
 `docs/ROLLBACK.md`.
@@ -170,11 +180,15 @@ Rollback: put `AirportItlwm.kext` back (drop `-btleadv`) — see
 
 Sleep is Deep Idle, not S3. Three things are required and all are in the EFI:
 
-1. `SSDT-DEEPIDLE` + `S0ixStandby.kext` (v0.6.1).
-2. `-s0ixnogpureset -s0ixecwake`.
+1. `SSDT-DEEPIDLE` + `S0ixStandby.kext`.
+2. `-s0ixnogpureset` and `hcpower=4,2` (IntelHybridCores).
 3. **Ice Lake CPUID spoof** in `Kernel > Emulate` (`Cpuid1Data`
    `5QYHAAAAgAAAAAAAAAAAAA==`). Without it XCPM parks at core C6, the package
    stays at PC6 and S0ix residency is 0 %.
+
+Lid wake uses `LID0._PRW`, which returns a real GPE on this machine. The
+experimental `-s0ixecwake` (EC GPE) is **not** set: it arms battery/AC/thermal
+EC events too and is only needed on laptops whose lid has no `_PRW`.
 
 `WhateverXe.kext` is built with brandonedley's csb-resync patch so
 `-wex-s0-csb-resync` actually exists; with `-s0ixnogpureset` the GPU keeps

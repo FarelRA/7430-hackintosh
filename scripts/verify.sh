@@ -116,8 +116,8 @@ else:
 ba = nv.get("boot-args", "")
 required_flags = [
     "-allow3d", "-disablegfxfirmware", "-igfxdvmt", "-wex-s0-csb-resync",
-    "-s0ixnogpureset", "-s0ixecwake", "-btleadv", "itlwm_he=1",
-    "npci=0x2000",
+    "-s0ixnogpureset", "-btleadv", "itlwm_he=1", "npci=0x2000",
+    "hcpower=4,2",
 ]
 missing_flags = [f for f in required_flags if f not in ba]
 if missing_flags:
@@ -125,6 +125,24 @@ if missing_flags:
     print("  FAIL boot-args missing:", " ".join(missing_flags))
 else:
     print("  ok   boot-args carry the WEX / S0ix / Wi-Fi flags")
+
+if "-s0ixecwake" in ba:
+    fail = True
+    print("  FAIL -s0ixecwake is set; LID0._PRW is the wake source, EC wake is not needed")
+else:
+    print("  ok   lid wake from LID0._PRW (no experimental EC wake)")
+
+props = d["DeviceProperties"]["Add"]
+if props.get(m.ISH_PATH, {}).get("compatible") == "pci8086,a182":
+    print("  ok   ISH compatible string (pci8086,a182)")
+else:
+    fail = True
+    print("  FAIL ISH compatible string missing")
+if props.get(m.AUDIO_PATH, {}).get("AFGLowPowerState") == b"\x00\x00\x00\x00":
+    print("  ok   audio AFGLowPowerState")
+else:
+    fail = True
+    print("  FAIL audio AFGLowPowerState missing")
 
 if d["Kernel"].get("Emulate", {}).get("Cpuid1Data") == m.ICE_LAKE_CPUID:
     print("  ok   Ice Lake CPUID spoof for PC10/S0ix")
