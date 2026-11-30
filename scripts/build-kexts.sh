@@ -65,8 +65,10 @@ cp -R "$LILU_RELEASE" "$OUT/"
 rm -rf "$DEPS/AppleALC/Lilu.kext"
 cp -R "$LILU_RELEASE" "$DEPS/AppleALC/Lilu.kext"
 mkdir -p "$DEPS/AppleALC/Lilu.kext/Contents/Resources"
-cp -R "$DEPS/Lilu/Lilu/Headers" "$DEPS/AppleALC/Lilu.kext/Contents/Resources/"
-cp -R "$DEPS/Lilu/Lilu/Library" "$DEPS/AppleALC/Lilu.kext/Contents/Resources/"
+# -L: Lilu's Headers/hde64.h etc. are symlinks into ../../hde; dereference them
+# so the copy is self-contained.
+cp -R -L "$DEPS/Lilu/Lilu/Headers" "$DEPS/AppleALC/Lilu.kext/Contents/Resources/"
+cp -R -L "$DEPS/Lilu/Lilu/Library" "$DEPS/AppleALC/Lilu.kext/Contents/Resources/"
 
 # --- AppleALC with our ALC289 layout --------------------------------------
 if [ -x "$ROOT/scripts/apply-audio-layout.sh" ]; then
