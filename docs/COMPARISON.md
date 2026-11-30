@@ -141,4 +141,4 @@ Dropped.
 | VoodooInput jumpfix | root cause fixed in SMCDellDDV |
 | RehabMan's full `XHCI-unsupported` | our focused `51ed` personality is enough |
 | `AirportItlwm`, `IntelBTPatcher`, `AMFIPass` | superseded by ForbiddenItlwm/BTLEAdvFixup/AMFIAnchor |
-| NebbaGiveUp's HDMI RGB override, SMCLightSensor | optional; not required to boot |
+| NebbaGiveUp's HDMI RGB override | optional; not required to boot |

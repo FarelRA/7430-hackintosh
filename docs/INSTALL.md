@@ -62,7 +62,7 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | Output | Source | Note |
 |---|---|---|
 | `Lilu.kext` | acidanthera/Lilu | also the SDK headers every other kext compiles against |
-| `VirtualSMC.kext` + `SMCBatteryManager` / `SMCProcessor` | acidanthera/VirtualSMC | |
+| `VirtualSMC.kext` + `SMCBatteryManager` / `SMCProcessor` / `SMCLightSensor` | acidanthera/VirtualSMC | light sensor reads `SSDT-ALS0` |
 | `NVMeFix`, `RestrictEvents`, `BrightnessKeys`, `CpuTscSync`, `ECEnabler` | acidanthera / averycblack | |
 | `BlueToolFixup.kext` | acidanthera/BrcmPatchRAM | |
 | `VoodooPS2Controller.kext` | acidanthera/VoodooPS2 + `src/patches/voodoops2-shutfix.patch` | keyboard survives a warm restart |

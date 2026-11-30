@@ -40,6 +40,7 @@ KEXTS = [
     ("VirtualSMC.kext", "", ""),
     ("SMCBatteryManager.kext", "", ""),
     ("SMCProcessor.kext", "", ""),
+    ("SMCLightSensor.kext", "", ""),
     ("SMCDellDDV.kext", "", ""),
     ("WhateverXe.kext", "", ""),
     ("AMFIAnchor.kext", "20.0.0", "25.99.99"),
@@ -85,6 +86,7 @@ ACPI_ORDER = [
     "SSDT-XOSI.aml",
     "SSDT-7430-I2C.aml",
     "SSDT-DEEPIDLE.aml",
+    "SSDT-ALS0.aml",
 ]
 
 # AML byte patches, see docs/DESIGN.md. Each Find is unique in the 7430 DSDT.

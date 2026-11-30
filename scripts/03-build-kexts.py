@@ -136,6 +136,11 @@ def build_smcprocessor(jobs: int) -> None:
                 "SMCProcessor", jobs)
 
 
+def build_smclightsensor(jobs: int) -> None:
+    build_xcode("VirtualSMC", DEPS / "VirtualSMC" / "VirtualSMC.xcodeproj",
+                "SMCLightSensor", jobs)
+
+
 def build_nvmefix(jobs: int) -> None:
     build_xcode("NVMeFix", DEPS / "NVMeFix" / "NVMeFix.xcodeproj", "NVMeFix", jobs)
 
@@ -432,6 +437,7 @@ STEPS = [
     ("VirtualSMC", build_virtualsmc),
     ("SMCBatteryManager", build_smcbattery),
     ("SMCProcessor", build_smcprocessor),
+    ("SMCLightSensor", build_smclightsensor),
     ("NVMeFix", build_nvmefix),
     ("RestrictEvents", build_restrictevents),
     ("BrightnessKeys", build_brightnesskeys),

@@ -66,8 +66,8 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
   Alder Lake-P PCH `8086:51ed`.
 - **Sleep:** S0ixStandby + Ice Lake CPUID spoof + WEX csb-resync patch;
   lid wake from `LID0._PRW`, no `-s0ixecwake`.
-- **Sensors / scheduling:** SMCDellDDV fan and temperatures,
-  IntelHybridCores `hcpower=4,2`.
+- **Sensors / scheduling:** SMCDellDDV fan and temperatures, SMCLightSensor
+  over `SSDT-ALS0`, IntelHybridCores `hcpower=4,2`.
 
 Every kext is built from the tip of its upstream default branch, pinned by
 commit in [`deps/sources.lock`](deps/sources.lock). There are no release

@@ -132,6 +132,7 @@ pmset sleepnow
 | GPU after wake | Metal still works, no panic, no GT reset |
 | Battery | percentage + time remaining (ECEnabler + SMCBatteryManager) |
 | Fan / temps | `SMCDellDDV` loaded; fan RPM in iStat/Mac Fan (`-ddvoff` to compare) |
+| Ambient light | `kextstat | grep SMCLightSensor`; `ioreg -l | grep -i ambient` reports the `ALS0` device |
 | Scheduler | `IntelHybridCores` loaded; `hcpower=4,2` in boot-args |
 | Idle power | `powermetrics --samplers cpu_power` sane |
 

@@ -347,7 +347,8 @@ which `00-personalize.py` reads automatically.
 ### Kext order
 
 1. `Lilu` — everything else hooks it.
-2. `VirtualSMC` + `SMCBatteryManager` + `SMCProcessor` + `SMCDellDDV`.
+2. `VirtualSMC` + `SMCBatteryManager` + `SMCProcessor` + `SMCLightSensor` +
+   `SMCDellDDV`.
 3. `WhateverXe`, then `AMFIAnchor`, then `AMFIAnchorInjector` (codeless).
    `IntelHybridCores` comes with the CPU/kext block.
 4. `AppleALC`, then `SimpleHDA` (Tahoe audio restore).
