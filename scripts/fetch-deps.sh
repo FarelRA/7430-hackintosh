@@ -83,14 +83,26 @@ link_sdk AppleALC
 # Release binaries (OpenCore, kexts, Wi-Fi, Bluetooth, audio).
 python3 "$ROOT/scripts/fetch-releases.py"
 
-# VoodooI2C's build phase copies a prebuilt VoodooInput.kext from its tree.
-# Take the one bundled with the VoodooPS2 release instead of a second build.
-VOODOO_INPUT_SRC="$DEPS/releases/voodoops2/payload/VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext"
-VOODOO_INPUT_DIR="$DEPS/VoodooI2C/Dependencies/VoodooInput/Release"
-if [ -d "$VOODOO_INPUT_SRC" ] && [ ! -d "$VOODOO_INPUT_DIR/VoodooInput.kext" ]; then
-  mkdir -p "$VOODOO_INPUT_DIR"
-  cp -R "$VOODOO_INPUT_SRC" "$VOODOO_INPUT_DIR/"
-  echo "  seeded VoodooI2C/Dependencies/VoodooInput/Release"
+# VoodooI2C expects a VoodooInput SDK at Dependencies/VoodooInput:
+#   Debug/VoodooInput.kext   -> provides Contents/Resources/VoodooInputMultitouch/*.h
+#   Release/VoodooInput.kext -> embedded as VoodooI2C.kext/Contents/PlugIns
+# The DEBUG zip is the one that carries the compilation headers.
+seed_voodooinput() {
+  local src="$1" cfg="$2"
+  local dir="$DEPS/VoodooI2C/Dependencies/VoodooInput/$cfg"
+  [ -d "$src" ] || return 0
+  mkdir -p "$dir"
+  rm -rf "$dir/VoodooInput.kext"
+  cp -R "$src" "$dir/"
+  echo "  seeded VoodooI2C/Dependencies/VoodooInput/$cfg"
+}
+seed_voodooinput "$DEPS/releases/voodooinput-debug/payload/VoodooInput.kext" Debug
+seed_voodooinput "$DEPS/releases/voodooinput-release/payload/VoodooInput.kext" Release
+
+if [ -f "$DEPS/VoodooI2C/Dependencies/VoodooInput/Debug/VoodooInput.kext/Contents/Resources/VoodooInputMultitouch/VoodooInputMessages.h" ]; then
+  echo "  VoodooInput debug SDK headers present"
+else
+  echo "  warning: VoodooInput debug SDK headers missing" >&2
 fi
 
 # Record exactly what was used.

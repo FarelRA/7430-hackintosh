@@ -72,6 +72,18 @@
     "asset": "VoodooPS2Controller-2.3.7-RELEASE.zip"
   },
   {
+    "name": "voodooinput-debug",
+    "repo": "acidanthera/VoodooInput",
+    "tag": "1.1.6",
+    "asset": "VoodooInput-1.1.6-DEBUG.zip"
+  },
+  {
+    "name": "voodooinput-release",
+    "repo": "acidanthera/VoodooInput",
+    "tag": "1.1.6",
+    "asset": "VoodooInput-1.1.6-RELEASE.zip"
+  },
+  {
     "name": "whateverxe",
     "repo": "b00t0x/WhateverXe",
     "tag": "0.8.6",

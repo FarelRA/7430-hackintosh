@@ -44,6 +44,7 @@ KEXTS = [
     ("CpuTopologyRebuild.kext", "", ""),
     ("AppleALC.kext", "", ""),
     ("SimpleHDA.kext", "25.0.0", ""),
+    ("VoodooInput.kext", "", ""),
     ("VoodooI2C.kext", "", ""),
     ("VoodooI2CHID.kext", "", ""),
     ("VoodooInjector.kext", "", ""),
@@ -61,7 +62,6 @@ KEXTS = [
 PLUGINS = [
     ("VoodooI2C.kext", "VoodooI2CServices.kext"),
     ("VoodooI2C.kext", "VoodooGPIO.kext"),
-    ("VoodooPS2Controller.kext", "VoodooInput.kext"),
     ("VoodooPS2Controller.kext", "VoodooPS2Keyboard.kext"),
 ]
 

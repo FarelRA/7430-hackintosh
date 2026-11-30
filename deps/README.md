@@ -31,7 +31,8 @@ the pinned commit, then calls `scripts/fetch-releases.py` for the binaries.
 | CpuTopologyRebuild | 2.0.2 | |
 | ECEnabler | 1.0.6 | battery EC fields |
 | USBToolBox | 1.2.0 | UTBMap still generated per machine |
-| VoodooPS2 | 2.3.7 | keyboard + VoodooInput |
+| VoodooPS2 | 2.3.7 | keyboard |
+| VoodooInput | 1.1.6 | standalone plugin + VoodooI2C Debug SDK headers |
 | BrcmPatchRAM | 2.7.2 | BlueToolFixup |
 | IntelBluetoothFirmware | v2.4.0 | AX211 |
 | AirportItlwm-Tahoe | v2.4.0-alpha | only Tahoe build |

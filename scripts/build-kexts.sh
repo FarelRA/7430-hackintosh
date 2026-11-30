@@ -47,13 +47,21 @@ for repo in Lilu VoodooI2C AppleALC; do
   }
 done
 
-# VoodooI2C embeds a prebuilt VoodooInput.kext during its build phase.
-VOODOO_INPUT_SRC="$DEPS/releases/voodoops2/payload/VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext"
-VOODOO_INPUT_DIR="$DEPS/VoodooI2C/Dependencies/VoodooInput/Release"
-if [ -d "$VOODOO_INPUT_SRC" ] && [ ! -d "$VOODOO_INPUT_DIR/VoodooInput.kext" ]; then
-  mkdir -p "$VOODOO_INPUT_DIR"
-  cp -R "$VOODOO_INPUT_SRC" "$VOODOO_INPUT_DIR/"
-fi
+# VoodooI2C needs both a VoodooInput SDK (Debug, with headers) and the
+# prebuilt plugin it embeds (Release). Seed them from the pinned release.
+seed_voodooinput() {
+  local src="$1" cfg="$2"
+  local dir="$DEPS/VoodooI2C/Dependencies/VoodooInput/$cfg"
+  [ -d "$src" ] || return 0
+  mkdir -p "$dir"
+  rm -rf "$dir/VoodooInput.kext"
+  cp -R "$src" "$dir/"
+}
+seed_voodooinput "$DEPS/releases/voodooinput-debug/payload/VoodooInput.kext" Debug
+seed_voodooinput "$DEPS/releases/voodooinput-release/payload/VoodooInput.kext" Release
+[ -f "$DEPS/VoodooI2C/Dependencies/VoodooInput/Debug/VoodooInput.kext/Contents/Resources/VoodooInputMultitouch/VoodooInputMessages.h" ] || {
+  echo "VoodooInput debug SDK headers missing; run scripts/fetch-deps.sh"; exit 1;
+}
 
 # --- Lilu (release binary + source SDK for AppleALC) ----------------------
 # The release kext has no Headers/Library, so seed them from the pinned source
@@ -86,6 +94,12 @@ build_xcode VoodooI2CHID \
 # --- VoodooInjector (our personalities) -----------------------------------
 cp "$ROOT/patches/voodooinjector/Info.plist" "$DEPS/VoodooInjector/VoodooInjector/Info.plist"
 build_xcode VoodooInjector "$DEPS/VoodooInjector/VoodooInjector.xcodeproj" VoodooInjector
+
+# --- VoodooInput (release plugin for the EFI) -----------------------------
+# Loaded once, standalone, before VoodooI2C/VoodooPS2. Do not also list the
+# copies embedded in those kexts.
+rm -rf "$OUT/VoodooInput.kext"
+cp -R "$DEPS/releases/voodooinput-release/payload/VoodooInput.kext" "$OUT/"
 
 # --- S0ixStandby (plain make + MacKernelSDK) ------------------------------
 echo "=== S0ixStandby ==="

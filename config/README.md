@@ -76,8 +76,8 @@ or the `SMBIOS_*` environment variables.
 2. `VirtualSMC` + `SMCBatteryManager` + `SMCProcessor`.
 3. `WhateverXe`, then `AMFIAnchor`, then `AMFIAnchorInjector` (codeless).
 4. `AppleALC`, then `SimpleHDA` (Tahoe audio restore).
-5. `VoodooI2C`, `VoodooI2CHID`, then `VoodooInjector`.
-6. `VoodooPS2Controller` (+ `VoodooInput`, `VoodooPS2Keyboard`).
+5. `VoodooInput` (standalone, once), then `VoodooI2C`, `VoodooI2CHID`, then `VoodooInjector`.
+6. `VoodooPS2Controller` (+ `VoodooPS2Keyboard` only; do not load its embedded VoodooInput).
 7. `USBToolBox` (add `UTBMap` after it once you generate one).
 8. `AirportItlwm`, Intel Bluetooth stack, `S0ixStandby`.
 

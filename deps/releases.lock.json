@@ -89,6 +89,18 @@
     "sha256": "2e29a8aaf91b4eb0bcdf5913ed17e70f5cf76531122acd4132eff7813a54de8b",
     "tag": "1.3.8"
   },
+  "voodooinput-debug": {
+    "asset": "VoodooInput-1.1.6-DEBUG.zip",
+    "repo": "acidanthera/VoodooInput",
+    "sha256": "0d926bcef304cdf6ac9dcaa74ddf6f9a07e28a6442d4c7deb2398c9daf33a1f2",
+    "tag": "1.1.6"
+  },
+  "voodooinput-release": {
+    "asset": "VoodooInput-1.1.6-RELEASE.zip",
+    "repo": "acidanthera/VoodooInput",
+    "sha256": "c84a0ecf146dffc98cf661230e5085f045e333eed34456b7b55262d2e4de8b3b",
+    "tag": "1.1.6"
+  },
   "voodoops2": {
     "asset": "VoodooPS2Controller-2.3.7-RELEASE.zip",
     "repo": "acidanthera/VoodooPS2",
