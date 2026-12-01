@@ -73,6 +73,19 @@ def check_config(makeefi) -> int:
     else:
         print(f"  ok   all {len(makeefi.KEXTS)} required kexts present")
 
+    missing_plugins = []
+    for parent, plugin in makeefi.PLUGINS:
+        rel = f"{parent}/Contents/PlugIns/{plugin}"
+        if not (kext_dir / rel).is_dir():
+            missing_plugins.append(rel)
+    if missing_plugins:
+        fail = True
+        print(f"  FAIL plugins ({len(missing_plugins)} missing)")
+        for rel in missing_plugins:
+            print("        missing:", rel)
+    else:
+        print(f"  ok   all {len(makeefi.PLUGINS)} required plugins present")
+
     bad_exec = []
     for entry in data["Kernel"]["Add"]:
         executable = entry.get("ExecutablePath") or ""

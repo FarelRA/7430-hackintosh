@@ -359,8 +359,13 @@ which `00-personalize.py` reads automatically.
 4. `AppleALC`, then `SimpleHDA` (Tahoe audio restore).
 5. `VoodooInput` (standalone, once), then `VoodooI2C`, `VoodooI2CHID`, then
    `VoodooInjector`.
-6. `VoodooPS2Controller` (+ `VoodooPS2Keyboard` only; do not load its
-   embedded VoodooInput).
+6. `VoodooPS2Controller` + its `VoodooPS2Keyboard` plugin for the internal
+   PS/2 keyboard. Only that plugin is shipped:
+   `VoodooPS2Mouse` would only match a PS/2 mouse/trackpoint and
+   `VoodooPS2Trackpad` only matches PS/2 ALPS/Elantech/Synaptics touchpads —
+   this unit's ALPS touchpad is I2C-HID and already handled by VoodooI2C.
+   The controller's embedded `VoodooInput` is removed so it cannot duplicate
+   the standalone one.
 7. `XHCI-unsupported` (claims `8086:51ed`), then `USBToolBox` + `UTBMap`.
    `UTBMap` must come after `USBToolBox`; it links against it.
 8. `ForbiddenItlwm`, then `IntelBluetoothFirmware`, `BTLEAdvFixup`,

@@ -337,9 +337,12 @@ def main() -> int:
                 if parent != bundle:
                     continue
                 plug_src = src / "Contents" / "PlugIns" / plugin
+                rel = f"{bundle}/Contents/PlugIns/{plugin}"
                 if plug_src.is_dir():
-                    copy_kext(plug_src, f"{bundle}/Contents/PlugIns/{plugin}", kext_out)
-                    add_kext(f"{bundle}/Contents/PlugIns/{plugin}", min_k, max_k)
+                    copy_kext(plug_src, rel, kext_out)
+                    add_kext(rel, min_k, max_k)
+                else:
+                    missing_kexts.append(rel)
 
         if missing_kexts:
             print(f"error: missing required kexts: {', '.join(missing_kexts)}", file=sys.stderr)

@@ -185,10 +185,18 @@ def build_voodoops2(jobs: int) -> None:
         run(["git", "-C", str(ps2), "apply", "--whitespace=nowarn",
              str(ROOT / "src" / "patches" / "voodoops2-shutfix.patch")],
             err="VoodooPS2 shutfix does not apply")
-    build_xcode("VoodooPS2", ps2 / "VoodooPS2Controller.xcodeproj",
-                "VoodooPS2Controller", jobs)
-    shutil.rmtree(OUT / "VoodooPS2Controller.kext" / "Contents" / "PlugIns" / "VoodooInput.kext",
-                  ignore_errors=True)
+    project = ps2 / "VoodooPS2Controller.xcodeproj"
+    build_xcode("VoodooPS2", project, "VoodooPS2Controller", jobs)
+    # The controller target does not embed its plugins. Build the keyboard
+    # plugin explicitly and place it inside the bundle; without it macOS has
+    # no internal keyboard (the I2C touchpad is a separate driver).
+    build_xcode("VoodooPS2Keyboard", project, "VoodooPS2Keyboard", jobs)
+    plugins = OUT / "VoodooPS2Controller.kext" / "Contents" / "PlugIns"
+    plugins.mkdir(parents=True, exist_ok=True)
+    dest = plugins / "VoodooPS2Keyboard.kext"
+    shutil.rmtree(dest, ignore_errors=True)
+    shutil.move(str(OUT / "VoodooPS2Keyboard.kext"), str(dest))
+    shutil.rmtree(plugins / "VoodooInput.kext", ignore_errors=True)
 
 
 def seed_voodooinput() -> None:
