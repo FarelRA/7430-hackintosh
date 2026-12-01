@@ -5,7 +5,8 @@ install steps are in [INSTALL](INSTALL.md).
 
 F2 at the Dell logo for setup, F12 for the one-time boot menu. These are the
 settings this EFI assumes; two of them (C-States, Lid Switch) look exactly
-like driver bugs when they are wrong.
+like driver bugs when they are wrong. The table was checked on BIOS **1.44.0**
+and matches the reference's 1.41.0.
 
 | Menu | Option | Value | Why |
 |---|---|---|---|

@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Base OpenCore config. scripts/04-make-efi.py replaces ACPI/Add, ACPI/Patch,
+	     Kernel/Add, Kernel/Block, Kernel/Patch, Kernel/Emulate, DeviceProperties,
+	     the NVRAM boot-args/csr-active-config and PlatformInfo/Generic. The lists
+	     left in those sections are upstream sample data, not the shipped EFI. -->
 	<key>ACPI</key>
 	<dict>
 		<key>Add</key>
@@ -1153,11 +1157,9 @@
 				AAAAAAAAAAAAAAAAAAA=
 				</data>
 				<key>boot-args</key>
-				<string>-v keepsyms=1 panic=5 TSC_sync_margin=0 -no_compat_check -allow3d -disablegfxfirmware -igfxdvmt -wex-edp-keep revpatch=auto -ctrsmt -nvmefaspm alcid=100 -vi2c-force-polling alcdelay=1000 shda-lang=en -btlfxboardid</string>
+				<string>npci=0x2000 -allow3d -disablegfxfirmware -igfxdvmt -wex-s0-csb-resync -s0ixnogpureset -s0ixhdapm -s0ixishpm -s0ixl12 -s0ixwifipm -s0ixpwrbtnwake -s0ixrefclk -s0ixd3 -itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff -btleadvnodupfilter -itlwmwpa3 -btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2 alcid=143</string>
 				<key>csr-active-config</key>
-				<data>
-				AwoAAA==
-				</data>
+				<data>AwgAAA==</data>
 				<key>prev-lang:kbd</key>
 				<data>
 				</data>

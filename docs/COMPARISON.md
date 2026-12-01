@@ -7,8 +7,8 @@ Two other 7430 EFIs exist. Both were read file-by-file on 2026-11-30 and
 every choice was ruled on. This page is the decision log.
 
 - **Reference A (primary):** [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
-  — i7-1265U, `46A8`, Tahoe 26.7.1 (25G241), BIOS 1.41.0. Same SKU as this
-  machine (our unit now runs BIOS 1.44.0). Docs:
+  — i7-1265U, `46A8`, Tahoe 26.7.1 (25G241), BIOS 1.41.0. Same SKU; this
+  build was checked on BIOS 1.44.0. Docs:
   [KEXTS](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/KEXTS.md),
   [ACPI](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/ACPI.md),
   [BOOT-ARGS](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/BOOT-ARGS.md),
@@ -24,16 +24,19 @@ every choice was ruled on. This page is the decision log.
 |---|---|---|
 | ACPI | ours | own SSDTs; their `MaLd0n.aml` is a whole-DSDT replacement |
 | Audio | ours | AppleALC layout 143 + SimpleHDA |
-| Wi-Fi driver + flags | ours | ForbiddenItlwm beta.1, 3 flags |
-| USB | ours | generated `UTBMap` |
+| Wi-Fi driver + flags | ours | ForbiddenItlwm beta.1; throughput first, AirDrop shares the router channel |
+| USB | ours | generated `UTBMap`; USB-A confirmed on `HS03`/`SS01` |
 | xHCI binding | ours | one `51ed` personality |
 | P/E scheduling | **theirs** | IntelHybridCores + `hcpower=4,2` |
 | Fan / temperature | **theirs** | `SMCDellDDV` |
 | Touchpad / touchscreen | ours | ALPS + Wacom |
 | VoodooInput | ours | no jumpfix (root cause fixed in SMCDellDDV ≥ 1.0.5) |
 | SIP | ours | `0x803` |
+| Sleep default | **ours** | sleep **enabled**; upstream ships `disablesleep 1` |
+| Experimental flags | **ours** | all non-test S0ix/AirDrop experimental flags plus WPA3 on |
+| Shared-ESP safety | **theirs** | `fsck_msdos -n` + backup guidance |
 | Lid wake | ours | `LID0._PRW`; no `-s0ixecwake` |
-| Wi-Fi boot stall | **theirs** | our `tools/wifi-boot` watchdog |
+| Wi-Fi boot stall | **theirs** | the `tools/wifi-boot` watchdog |
 | SMBIOS | ours | `00-personalize.py` outside the repo |
 | DeviceProperties | merged | ours + their ISH + audio low-power |
 | Build | ours | source build in CI, no fallbacks |
@@ -49,7 +52,9 @@ AirDrop, Handoff, Universal Clipboard and push working.
 - `BTLEAdvFixup` **replaces `IntelBTPatcher`** — both hook the same function
   and Lilu panics if two plugins do.
 - From 0.7.0-alpha.2 the AirDrop flag set is on by default, so the EFI only
-  needs `-btleadv -itlawdlnocoexmulti itlwm_he=1`.
+  needs `-btleadv -itlawdlnocoexmulti itlwm_he=1`, plus the non-test
+  experimental features this build turns on:
+  `-itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff -btleadvnodupfilter`.
 - The `SSM_EVENT_FW_LOADED` race (#20) is not fixed in beta.1, so
   `tools/wifi-boot/` installs a one-shot LaunchDaemon that toggles `en0`.
 
@@ -72,9 +77,12 @@ S0ix residency is 0 %. With it the same machine reports PC10 97–99 % and
 - `Kernel > Emulate`: Ice Lake-U `0x000706E5` + mask. Leaf `0x1A` is not
   masked, so hybrid topology stays real.
 - `-s0ixnogpureset`, `npci=0x2000`.
-- **WhateverXe 0.8.6 has no `-wex-s0-csb-resync`.** We build 0.8.6 +
+- **WhateverXe 0.8.6 has no `-wex-s0-csb-resync`.** This build uses 0.8.6 +
   `src/patches/whateverxe-csb-resync.patch` (brandonedley, WEX #203) and assert
   the string is in the binary.
+- **Not copied:** upstream keeps sleep off by default (`pmset disablesleep 1`)
+  because it tested only 30 minutes. This build enables it and turns on the
+  experimental S0ix flags instead.
 
 ### P/E scheduling: IntelHybridCores
 Reference A uses IntelHybridCores 0.2.0 with `hcpower=4,2` (mode 4 on
@@ -90,7 +98,7 @@ workloop. Source vendored in `src/kexts/SMCDellDDV-src/` and built in CI.
 ### DeviceProperties (merged)
 Reference A's `compatible = pci8086,a182` (ISH) and audio
 `AFGLowPowerState = 00000000` are adopted. Reference A targets
-`Pci(0x17,0x0)`; this unit's `ISHD._ADR` is `0x00120000`, so the property is
+`Pci(0x17,0x0)`; the 7430's `ISHD._ADR` is `0x00120000`, so the property is
 bound at `Pci(0x12,0x0)` instead. The audio property is unchanged.
 
 ## Kept (deliberately different)
@@ -99,28 +107,28 @@ bound at `Pci(0x12,0x0)` instead. The audio property is unchanged.
 Reference A replaces the DSDT with Olarila's `MaLd0n.aml` and adds
 `SSDT-XPS-I2C` with `_ADR`/`_CRS` renames plus `SSDT-USB-Reset`.
 
-- `MaLd0n.aml` is valid only for the DSDT of BIOS 1.41.0 and hides our own
-  renames.
-- On this machine `I2C0`/`I2C1` already expose `_ADR` at runtime
+- `MaLd0n.aml` is valid only for the DSDT of BIOS 1.41.0 and hides the renames
+  this build relies on.
+- On the 7430, `I2C0`/`I2C1` already expose `_ADR` at runtime
   (`0x00150000`/`0x00150001`), so XADR/XCRS add nothing.
-- `OSID` needs no rename: it calls `_OSI`, which our `_OSI→XOSI` rename
+- `OSID` needs no rename: it calls `_OSI`, which this build's `_OSI→XOSI` rename
   already routes to `SSDT-XOSI`, so it returns `0x80`.
 - `SSDT-USB-Reset` is redundant: `USBToolBox` removes the ACPI port
-  definitions and our `UTBMap` carries the map.
+  definitions and the generated `UTBMap` carries the map.
 
 ### Audio
 Reference A runs VoodooHDA in `/Library/Extensions`. We keep AppleALC layout
-`143` (our ALC289 `1028:0B0C` graph) + SimpleHDA in the EFI: native, survives
+`143` (the 7430's ALC289 `1028:0B0C` graph) + SimpleHDA in the EFI: native, survives
 updates, no SIP relaxation. VoodooHDA stays the documented fallback.
 
 ### Input
-Reference A has a Synaptics touchpad and uses VoodooRMI. This unit is **ALPS
-`0488:101A`** over I2C-HID, plus a Wacom `056A:498D` touchscreen, so
-VoodooI2CHID + VoodooInjector is the correct stack.
+Reference A has a Synaptics touchpad and uses VoodooRMI. The Latitude 7430
+2-in-1 is **ALPS `0488:101A`** over I2C-HID, plus a Wacom `056A:498D`
+touchscreen, so VoodooI2CHID + VoodooInjector is the correct stack.
 
 ### VoodooInput
 No jumpfix patch. Reference A's cursor jump came from SMCDellDDV's shared
-workloop, fixed in SMCDellDDV 1.0.5; we build 1.0.8. The patch stays
+workloop, fixed in SMCDellDDV 1.0.5; this build uses 1.0.8. The patch stays
 unapplied.
 
 ### Lid wake
@@ -137,10 +145,44 @@ Dropped.
 | Item | Why |
 |---|---|
 | Olarila `MaLd0n.aml` | full DSDT replacement, tied to one BIOS |
-| `SSDT-USB-Reset`, `SSDT-XPS-I2C` | covered by our ACPI + `UTBMap` |
+| `SSDT-USB-Reset`, `SSDT-XPS-I2C` | covered by this repo's ACPI + `UTBMap` |
 | VoodooHDA | fallback only; not in the EFI |
 | VoodooRMI + dwt patch | Synaptics-only |
 | VoodooInput jumpfix | root cause fixed in SMCDellDDV |
-| RehabMan's full `XHCI-unsupported` | our focused `51ed` personality is enough |
+| RehabMan's full `XHCI-unsupported` | the focused `51ed` personality is enough |
 | `AirportItlwm`, `IntelBTPatcher`, `AMFIPass` | superseded by ForbiddenItlwm/BTLEAdvFixup/AMFIAnchor |
 | NebbaGiveUp's HDMI RGB override | optional; not required to boot |
+| `BtIdle` | private and unlicensed; Bluetooth stays powered at idle (~0.75 W) |
+| `Kernel > Block` for `IONVMeFamily` | Sequoia 24.x only; documented as a workaround, not shipped |
+
+## Docs review (2026-12-01)
+
+All seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`, `KEXTS`, `MASALAH`,
+`POST-INSTALL`, `SLEEP`) were read in full and checked against this repo.
+
+### Adopted
+
+| Item | Where it landed |
+|---|---|
+| Shared ESP corruption (`FSCK0000.000`), read-only `fsck_msdos -n` and EFI backup | INSTALL, ROLLBACK, TROUBLESHOOTING |
+| Lid event path `EC _Q66 → NEVT → EV3 → BTNV → GFX0.GLID → Notify(LID0)` | TROUBLESHOOTING |
+| `-ddvoff`, `-ddvdbg`, `ddvdelay`, `ddvms`; 60 s first poll, own workloop | DESIGN, TROUBLESHOOTING |
+| `-s0ixdbg` / `-s0ixoff` / `-s0ixgpuprobe` diagnostics | TROUBLESHOOTING |
+| `-ps2noshutfix` and `ShutFix FW CommandByte` diagnosis | TROUBLESHOOTING |
+| `-itllog` warning (SSIDs/MACs in the log) | TROUBLESHOOTING |
+| SMBIOS `checkcoverage` must return **invalid** | INSTALL |
+| `kmutil showloaded | grep -i TGL` after the Graphics package | INSTALL |
+
+### Kept, with the docs corrected
+
+| Item | Correction |
+|---|---|
+| Sleep default | Upstream ships `disablesleep 1`; **this build enables sleep** and documents disabling it as the rollback. |
+| Experimental flags | Upstream only documents them; **this build enables the non-test S0ix and AirDrop experimental flags**. Test-only flags stay off. |
+| SIP | Upstream `0x0FEF` (very permissive); ours `0x803`, the minimum WEX/AMFIAnchor need. |
+| `-s0ixecwake` | Still absent: `LID0._PRW` is a real GPE. |
+| Wi-Fi flag list | Upstream still lists the full 18-flag set; from 0.7.0-alpha.2 it is the default, so only `-itlawdlnocoexmulti`/`itlwm_he=1`/`-btleadv` change anything. Old flags are read but harmless. |
+| `-wex-edp-keep` | Removed from the black-screen advice: the real flag is `-wex-tgl-edp-keep`, and it is Tiger Lake only. This is Alder Lake. |
+| ACPI | `MaLd0n.aml`, `SSDT-XPS-I2C`, `SSDT-USB-Reset` still not used; this repo's renames do the same job without a whole-DSDT replacement. |
+| Audio / input / USB | AppleALC + SimpleHDA, VoodooI2CHID (ALPS, not Synaptics), generated `UTBMap` stay ours. |
+| Verbose | `-v keepsyms=1 debug=0x100` removed from the shipped `boot-args`; documented as a one-boot diagnostic. |

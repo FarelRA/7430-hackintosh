@@ -69,6 +69,21 @@ the picker hides them until you press **Space**. This repo now defaults it to
 `false`, so `macOS Base System` appears directly. On an older EFI, press Space
 in the picker instead of rebuilding.
 
+### Shared ESP: kexts become `FSCK0000.000`, kernel panics
+
+If you dual-boot Linux from the same ESP (common with Limine), a repairing
+`fsck` on that FAT partition can rewrite directory entries and turn files
+inside `EFI/OC/Kexts` into `FSCK0000.000`; macOS then panics and the
+keyboard/trackpad are dead. Check read-only before and after every EFI copy:
+
+```sh
+sudo fsck_msdos -n /dev/disk0s1        # macOS
+sudo fsck.fat -n /dev/nvme0n1p1        # Linux
+```
+
+Keep a complete EFI backup on a USB stick, and restore it instead of repairing
+the shared partition in place.
+
 ### `AE_ALREADY_EXISTS` or an ACPI rename stops matching
 
 The DSDT changed (usually after a BIOS update), so a `Find` no longer occurs
@@ -81,7 +96,17 @@ and update the byte patches in `scripts/04-make-efi.py` plus the table in
 
 The Dell EC-emulated 8042 is left in macOS's state. Make sure
 `src/patches/voodoops2-shutfix.patch` applied during the build; a cold boot is
-the temporary workaround.
+the temporary workaround. To isolate the patch, boot once with `-ps2noshutfix`
+(it logs `ShutFix off`); check `ShutFix FW CommandByte` in ioreg to see whether
+the firmware command byte was readable.
+
+### Internal keyboard dead everywhere (even Recovery)
+
+The controller alone is not enough: `VoodooPS2Controller.kext` needs its
+`Contents/PlugIns/VoodooPS2Keyboard.kext`. If
+`kextstat | grep -i voodoo` shows the controller but no keyboard plugin, the
+EFI was assembled from an incomplete bundle. `05-verify.py` now checks all
+three required plugins before an EFI is accepted.
 
 ### Touchpad or touchscreen has no interrupts
 
@@ -99,12 +124,22 @@ If `VoodooGPIOTigerLakeLP` never starts, the build missed the one-line
 power). The original `_CRS` is kept on purpose; do not add `_ADR`/`_CRS`
 renames unless the dump shows the firmware resources are wrong.
 
+### Cursor jumps while typing
+
+Before SMCDellDDV 1.0.5 the fan/temperature poll ran on the platform
+workloop; a WMDV evaluation takes 85–200 ms and stalls the I2C trackpad, so the
+cursor jumps. This build uses 1.0.8 with its own workloop. If it returns, boot
+once with `-ddvoff` to confirm the sensor kext is the cause.
+
 ## Graphics
 
 ### Black screen during boot
 
-Try `-wex-edp-keep` (Tiger Lake only), then the previous WEX release
-(0.8.5 / 0.8.3). If the screen is dark only after wake, see the sleep section.
+This is Alder Lake, so the Tiger Lake-only `-wex-tgl-edp-keep` does not apply. Check
+that `-igfxdvmt` and the `framebuffer-stolenmem` property are present, then
+try the previous WEX release (0.8.5 / 0.8.3). If the screen is dark only after
+wake, see the sleep section. Boot verbose (add `-v keepsyms=1 debug=0x100`)
+for one cycle to see where it stops.
 
 ### No Metal acceleration
 
@@ -156,6 +191,16 @@ Port 10 must be `UsbConnector = 255` in `src/usb/ports.json`; otherwise
 macOS treats the AX211 radio as removable. Rebuild `UTBMap.kext` with
 `python3 scripts/04-make-efi.py`.
 
+### Download is much slower than upload
+
+The `-itlawdlcoexmulti` mode puts the AirDrop listener on its own channel and
+makes the firmware time-share the radio; downloads can fall to tens of Mbps
+while uploads stay normal. This build is tuned for **throughput, not AirDrop**:
+it sets `-itlawdlnocoexmulti` and keeps `itlwm_he=1` for Wi-Fi 6. AirDrop still
+works on the router's channel; it is just not the tuning target. Only remove
+`-itlawdlnocoexmulti` if you deliberately want AirDrop's dedicated channel and
+accept the download hit.
+
 ### Wi-Fi reconnect is slow after sleep
 
 40–60 s is a known upstream behaviour. The watchdog only covers the boot
@@ -172,10 +217,12 @@ C0/C1.
 
 ### Lid does not wake
 
-`LID0._PRW` is the wake source, so `-s0ixecwake` is deliberately absent.
-Set **Lid Switch = Enabled** in BIOS. If it still fails, add `-s0ixecwake`
-only as a test; it arms battery/AC/thermal EC events too and can cause dark
-wakes.
+`LID0._PRW` is the wake source, so `-s0ixecwake` is not needed and is not set.
+Set **Lid Switch = Enabled** in BIOS first. The DSDT path is
+`EC _Q66 → NEVT → EV3(3) → \_SB.BTNV → GFX0.GLID (OpRegion IGDM) →
+Notify(LID0, 0x80)`; no OpenCore patch touches it. If it still fails, add
+`-s0ixecwake` only as a test; it arms battery/AC/thermal EC events too and can
+cause dark wakes.
 
 ### Hang on wake / no fan
 
@@ -193,8 +240,47 @@ wrong: re-run `./tools/probe-usb.py` with a stick in that port, fix
 
 ### USB-A is not port 3
 
-The published 7430 EFI had a mouse enumerate on port 3; this unit still needs
-confirmation. The port that flips to `CCS` in `tools/probe-usb.py` is the answer.
+The published 7430 EFI had a mouse enumerate on port 3; confirm it on your
+unit. The port that flips to `CCS` in `tools/probe-usb.py` is the answer.
+
+## Storage
+
+### Booting Sequoia from an external SSD panics with `nvme Command timeout Identify`
+
+Sequoia 15 booted from an external disk while the internal SN530 is present can
+panic this way. Block Apple's NVMe driver for the 24.x kernel only:
+
+```text
+Kernel > Block
+  Identifier     com.apple.iokit.IONVMeFamily
+  Strategy       Disable
+  MinKernel      24.0.0
+  MaxKernel      24.99.99
+```
+
+This build targets Tahoe, so the entry is not shipped. Do not leave it enabled
+on 25.x or the internal NVMe will not attach.
+
+## Diagnostic boot-args
+
+The shipped `boot-args` is quiet. Add these for one boot only, then remove them.
+
+| Flag | What it does |
+|---|---|
+| `-v keepsyms=1 debug=0x100` | verbose text boot, kernel symbols in a panic, no instant reboot |
+| `-s0ixdbg` | detailed S0ixStandby log |
+| `-s0ixoff` | load S0ixStandby but do nothing (A/B test) |
+| `-s0ixgpuprobe` | store the idle-iGPU probe in NVRAM |
+| `-ddvoff` / `-ddvdbg` | disable SMCDellDDV / enable its log |
+| `ddvdelay=<s>` / `ddvms=<ms>` | change its startup delay (0–600 s) or poll interval |
+| `-ps2noshutfix` | disable the VoodooPS2 restart fix |
+| `-itlawdloff` | turn AirDrop off, keep normal Wi-Fi |
+| `-itlawdlnodefaults` | drop the tested AirDrop defaults (old behaviour) |
+| `-itllog` | publish the Wi-Fi log in ioreg; it can hold SSIDs/MACs, so check before sharing |
+
+The AirDrop test-only flags (`-itlawdlstatest`, `itlsim*`) are not enabled in
+this build: upstream warns they can restart the firmware and `itlsimslotskip`
+is "never for daily use".
 
 ## Quick rollback
 

@@ -3,23 +3,24 @@
 What to check on hardware, and the current status. Start at the
 [README](../README.md); build and boot steps are in [INSTALL](INSTALL.md).
 
-**No hardware run has been recorded yet.** The EFI build is validated in CI;
-every row below marked "Not tested" still needs a boot on the 7430.
+**Validated in Recovery on the Latitude 7430 2-in-1.** Rows marked "Recovery"
+were confirmed there; rows that need installed macOS are the checklist for your
+unit.
 
 | Subsystem | Expected | Status |
 |---|---|---|
-| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes except the placeholder serial | **Verified in CI** |
-| OpenCore boot | picker appears, ACPI loads without `AE_ALREADY_EXISTS` | Not tested |
-| Graphics / Metal | Iris Xe accelerated, Metal supported | Not tested |
-| Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | Not tested |
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes | **Verified in CI** |
+| OpenCore boot | picker appears, recovery starts, ACPI loads without `AE_ALREADY_EXISTS` | **Pass** — `macOS Base System` |
+| Graphics / Metal | Iris Xe accelerated, Metal supported | **Recovery only** — display works, no acceleration yet |
+| Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | **Display pass**; brightness not tested |
 | Audio | speakers, headphone jack, internal/headset mic | Not tested |
-| Trackpad | ALPS pointer, tap, gestures | Not tested |
-| Touchscreen / pen | Wacom touch point, hover + pressure if pen | Not tested |
-| Keyboard | all keys, Fn brightness/volume, warm-restart fix | Not tested |
-| Wi-Fi / AirDrop | AX211 Wi-Fi 6, AWDL, AirDrop/Handoff | Not tested |
+| Trackpad | ALPS pointer, tap, gestures | **Pass** in Recovery |
+| Touchscreen / pen | Wacom touch point, hover + pressure if pen | **Pass** in Recovery |
+| Keyboard | all keys, Fn brightness/volume, warm-restart fix | Needs the shipped `VoodooPS2Keyboard` plugin; verify on your unit |
+| Wi-Fi / AirDrop | AX211 Wi-Fi 6, AWDL, AirDrop/Handoff | **Wi-Fi pass in Recovery**; AWDL not tested |
 | Bluetooth | AX211 pairs mouse/keyboard/TWS | Not tested |
-| Sleep / S0ix | PC10 > 90 %, wake by power button/lid | Not tested |
-| USB | 13 PCH + 3 TXHC ports, USB-A port 3 confirmed | Not tested |
+| Sleep / S0ix | PC10 > 90 %, wake by power button/lid | **Enabled**; stress-test on your unit |
+| USB | 13 PCH + 3 TXHC ports, USB-A on 3/13 | USB-A USB2 lane confirmed with a hub; re-check the map on your unit |
 | Battery / fan / temps | battery %, `SMCDellDDV` fan RPM/temps | Not tested |
 | NVMe / camera | NVMe I/O, UVC camera | Not tested |
 | Fingerprint | BCM58200 | Unsupported (Linux only) |
@@ -105,9 +106,11 @@ system_profiler SPBluetoothDataType
 | Check | Expected |
 |---|---|
 | Wi-Fi | AX211 seen, WPA2/WPA3 connect, 5 GHz, `itlwm_he=1` (Wi-Fi 6) |
+| WPA3 | `-itlwmwpa3` set; a WPA3-Personal (SAE/H2E) AP joins |
 | Throughput | ~300+ Mbps down on 5 GHz with `-itlawdlnocoexmulti` |
 | AirDrop | Mac ↔ iPhone, 1–4 s to connect; Handoff/Universal Clipboard |
 | AWDL | `ifconfig awdl0` exists, `ItlwmAWDLBuildCheck` in ioreg |
+| Experimental AirDrop | `-itlawdlamsdurx`, `-itlawdlamsdutx`, `-itlawdlpeerhandoff`, `-btleadvnodupfilter` in boot-args; `ITLAWDLAmsduRx`/`Tx` and `ITLAWDLCoexPeerHandoff*` in ioreg |
 | BTLEAdvFixup | loaded, `-btleadv` in boot-args, no panic at boot |
 | Bluetooth | AX211 appears, mouse/keyboard/TWS pair |
 | Boot stall | if Wi-Fi never scans, toggle it once — upstream issue #20 |
@@ -118,6 +121,7 @@ updating, then re-enable it.
 ## Power / sleep
 
 ```sh
+sudo pmset -a disablesleep 0
 pmset -g
 pmset sleepnow
 ./vendor/S0ixStandby/macos/s0ix-status.sh
@@ -125,18 +129,25 @@ pmset sleepnow
 
 | Check | Expected |
 |---|---|
+| Sleep enabled | `pmset -g` reports `SleepDisabled 0`; `pmset sleepnow` enters Deep Idle |
 | CPUID spoof | `sysctl -n machdep.cpu.model` reports 126 (Ice Lake), 10 cores / 12 threads |
 | Package C-state | PC10 > 90 % at idle (`s0ix-status.sh`) |
 | Sleep | enters sleep, fan stops |
 | Wake | power button; lid if possible |
 | GPU after wake | Metal still works, no panic, no GT reset |
+| Experimental S0ix | `-s0ixhdapm`, `-s0ixishpm`, `-s0ixl12` in boot-args; no Wi-Fi/audio loss after wake |
 | Battery | percentage + time remaining (ECEnabler + SMCBatteryManager) |
 | Fan / temps | `SMCDellDDV` loaded; fan RPM in iStat/Mac Fan (`-ddvoff` to compare) |
 | Ambient light | `kextstat | grep SMCLightSensor`; `ioreg -l | grep -i ambient` reports the `ALS0` device |
 | Scheduler | `IntelHybridCores` loaded; `hcpower=4,2` in boot-args |
 | Idle power | `powermetrics --samplers cpu_power` sane |
 
-If lid wake fails, add `SSDT-LIDWAKE` from S0ixStandby and re-test.
+Test one hour first, then overnight. The reference only proved 30 minutes, and
+lid-triggered sleep, multi-hour sleep and sleep with the charger connected are
+still unproven on this model. If a wake path regresses, drop `-s0ixwifipm`
+first, then `-s0ixishpm`, then `-s0ixl12`. If lid wake fails, `LID0._PRW`
+should already arm it; `SSDT-LIDWAKE` is the experimental fallback, and
+`-s0ixecwake` the heavier one.
 
 ## USB / storage / camera
 
@@ -144,7 +155,7 @@ If lid wake fails, add `SSDT-LIDWAKE` from S0ixStandby and re-test.
 |---|---|
 | PCH controller | `ioreg -rc AppleUSBXHCISPT` shows `8086:51ed` |
 | Port map | `ioreg -rc AppleUSBHostPort` → 13 PCH ports + 3 `TXHC` |
-| USB-A | USB 2 and USB 3 device both enumerate on port 3 |
+| USB-A | USB 2 device on port 3 (`HS03`, confirmed with a hub); USB 3 device on port 13 (`SS01`) |
 | USB-C | data on both ports (`TXHC` personality); unproven on Tahoe |
 | Bluetooth | port 10 is `UsbConnector = 255` (internal) |
 | Camera | UVC works in Photo Booth (port 6) |

@@ -92,9 +92,9 @@ def main() -> int:
     sys.stdout.write(devices)
 
     print()
-    print("Expected on this machine (src/usb/ports.json):")
-    print("  00:14.0  6 = webcam, 8 = BCM58200, 10 = AX211 Bluetooth")
-    print("           3 = USB-A 3.2 Gen 1 (verify: plug a stick into the USB-A port)")
+    print("Expected map (src/usb/ports.json):")
+    print("  00:14.0  3 = USB-A USB2 (HS03), 13 = USB-A SuperSpeed (SS01)")
+    print("           6 = webcam, 8 = BCM58200, 10 = AX211 Bluetooth")
     print("  00:0d.0  1/2/3 = the two USB-C ports")
     return 0
 

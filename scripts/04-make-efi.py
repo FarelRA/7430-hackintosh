@@ -409,10 +409,17 @@ def main() -> int:
         cfg["DeviceProperties"]["Delete"] = {}
 
         nvram = cfg["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]
+        # Quiet boot: add "-v keepsyms=1 debug=0x100" for one cycle when
+        # collecting a failed-boot or panic log. Sleep is enabled, and the
+        # non-test experimental S0ix/AirDrop flags are deliberate.
         nvram["boot-args"] = (
-            "-v keepsyms=1 debug=0x100 npci=0x2000 "
+            "npci=0x2000 "
             "-allow3d -disablegfxfirmware -igfxdvmt "
             "-wex-s0-csb-resync -s0ixnogpureset "
+            "-s0ixhdapm -s0ixishpm -s0ixl12 -s0ixwifipm "
+            "-s0ixpwrbtnwake -s0ixrefclk -s0ixd3 "
+            "-itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff "
+            "-btleadvnodupfilter -itlwmwpa3 "
             "-btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2 "
             f"alcid={AUDIO_LAYOUT}"
         )

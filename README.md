@@ -2,15 +2,18 @@
 
 A reproducible OpenCore EFI for the **Dell Latitude 7430 2-in-1** (Alder
 Lake-U, Iris Xe `46A8`), assembled from maintained upstream projects plus
-machine-specific ACPI, audio and USB data from this exact laptop.
+model-specific ACPI, audio and USB data.
 
 [![build-kexts](https://github.com/FarelRA/7430-hackintosh/actions/workflows/build-kexts.yml/badge.svg)](https://github.com/FarelRA/7430-hackintosh/actions/workflows/build-kexts.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![macOS: Tahoe 26](https://img.shields.io/badge/macOS-Tahoe%2026-blue)](https://www.apple.com/macos/)
-[![Status: not yet booted](https://img.shields.io/badge/status-not%20yet%20booted-orange)](#status)
+[![Status: validated in recovery](https://img.shields.io/badge/status-validated%20in%20recovery-green)](#status)
 
-> **Not yet booted on hardware; the build is validated in CI.** No hardware
-> test has been recorded yet. The status table below is the honest state.
+> **Validated on a Latitude 7430 2-in-1.** The Tahoe 26.7.1 Recovery
+> environment boots from USB with the internal display, trackpad, touchscreen,
+> USB and Wi-Fi working. Per-subsystem state is in
+> [docs/TESTING.md](docs/TESTING.md); the install flow is in
+> [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Table of contents
 
@@ -28,26 +31,25 @@ machine-specific ACPI, audio and USB data from this exact laptop.
 ## Status
 
 The EFI builds end-to-end in CI on `macos-26-intel`: every SSDT compiles,
-every kext builds from its pinned source commit, and `05-verify.py` passes except
-for the placeholder SMBIOS serial. Nothing below has been booted on the 7430
-yet.
+every kext builds from its pinned source commit, and `05-verify.py` passes.
+The same EFI boots the Tahoe 26.7.1 Recovery environment from USB.
 
-| Subsystem | Expected | Status |
+| Subsystem | Expected | Validation |
 |---|---|---|
-| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes except the placeholder serial | **Verified in CI** |
-| OpenCore boot | picker appears, ACPI loads without `AE_ALREADY_EXISTS` | Not tested |
-| Graphics / Metal | Iris Xe accelerated, Metal supported | Not tested |
-| Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | Not tested |
-| Audio | speakers, headphone jack, internal/headset mic | Not tested |
-| Trackpad | ALPS pointer, tap, gestures | Not tested |
-| Touchscreen / pen | Wacom touch point, hover + pressure if pen | Not tested |
-| Keyboard | all keys, Fn brightness/volume, warm-restart fix | Not tested |
-| Wi-Fi / AirDrop | AX211 Wi-Fi 6, AWDL, AirDrop/Handoff | Not tested |
-| Bluetooth | AX211 pairs mouse/keyboard/TWS | Not tested |
-| Sleep / S0ix | PC10 > 90 %, wake by power button/lid | Not tested |
-| USB | 13 PCH + 3 TXHC ports, USB-A port 3 confirmed | Not tested |
-| Battery / fan / temps | battery %, `SMCDellDDV` fan RPM/temps | Not tested |
-| NVMe / camera | NVMe I/O, UVC camera | Not tested |
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes | **Verified in CI** |
+| OpenCore boot | picker appears, recovery starts, ACPI loads without `AE_ALREADY_EXISTS` | **Verified in Recovery** |
+| Graphics / Metal | Iris Xe accelerated, Metal supported | Display verified; acceleration needs the post-install package |
+| Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | Display verified; brightness needs installed macOS |
+| Audio | speakers, headphone jack, internal/headset mic | Needs installed macOS |
+| Trackpad | ALPS pointer, tap, gestures | **Verified in Recovery** |
+| Touchscreen / pen | Wacom touch point, hover + pressure if pen | **Verified in Recovery** |
+| Keyboard | all keys, Fn brightness/volume, warm-restart fix | Needs the shipped `VoodooPS2Keyboard` plugin; verify on your unit |
+| Wi-Fi / AirDrop | AX211 Wi-Fi 6, AWDL, AirDrop/Handoff | Wi-Fi verified in Recovery; AWDL/AirDrop need installed macOS |
+| Bluetooth | AX211 pairs mouse/keyboard/TWS | Needs installed macOS |
+| Sleep / S0ix | PC10 > 90 %, wake by power button/lid | **Enabled**; verify on your unit |
+| USB | 13 PCH + 3 TXHC ports, USB-A on 3/13 | USB-A USB2 lane confirmed with a hub; re-check the map on your unit |
+| Battery / fan / temps | battery %, `SMCDellDDV` fan RPM/temps | Needs installed macOS |
+| NVMe / camera | NVMe I/O, UVC camera | Needs installed macOS |
 | Fingerprint | BCM58200 | Unsupported (Linux only) |
 
 The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
@@ -55,7 +57,7 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
 ## Features
 
 - **Graphics:** WhateverXe + WhateverXe-Graphics for Iris Xe `46A8`.
-- **ACPI:** own SSDT pack from this machine's DSDT, including `SSDT-7430-I2C`
+- **ACPI:** SSDT pack from the 7430 DSDT, including `SSDT-7430-I2C`
   for the dual I2C-HID touch devices and `SSDT-DEEPIDLE` for S0ix.
 - **Audio:** custom AppleALC ALC289 layout `143` + SimpleHDA (Tahoe has no
   `AppleHDA.kext`).
@@ -64,8 +66,8 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
 - **Wi-Fi / AirDrop:** ForbiddenItlwm + BTLEAdvFixup (no `IntelBTPatcher`).
 - **USB:** generated `UTBMap.kext` plus `XHCI-unsupported.kext` for the
   Alder Lake-P PCH `8086:51ed`.
-- **Sleep:** S0ixStandby + Ice Lake CPUID spoof + WEX csb-resync patch;
-  lid wake from `LID0._PRW`, no `-s0ixecwake`.
+- **Sleep:** enabled by default; S0ixStandby + Ice Lake CPUID spoof + WEX
+  csb-resync patch, experimental S0ix flags on, lid wake from `LID0._PRW`.
 - **Sensors / scheduling:** SMCDellDDV fan and temperatures, SMCLightSensor
   over `SSDT-ALS0`, IntelHybridCores `hcpower=4,2`.
 
@@ -170,8 +172,8 @@ machine's own inputs (DSDT dump, SMBIOS values); only its README is tracked.
 
 ## Contributing
 
-This is a personal machine-specific build, but fixes that are not specific to
-this unit are welcome.
+This is a model-specific build for the Latitude 7430 2-in-1; fixes that are not
+specific to one unit are welcome.
 
 1. Open an issue with the symptom, the command or subsystem, and the relevant
    log (`ioreg`, `dmesg`, OpenCore log, build output).
@@ -203,8 +205,8 @@ Profit" for NootedGreen).
   Xe acceleration.
 - [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
   — the primary reference: i7-1265U, Iris Xe `46A8`, Tahoe 26.7.1, BIOS
-  1.41.0. Same SKU as this machine, which now runs BIOS 1.44.0; the SSDT
-  renames were re-verified against its DSDT.
+  1.41.0. Same SKU; this build was checked on BIOS 1.44.0 and its SSDT renames
+  were re-verified against that DSDT.
 - [NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI)
   — i7-1270P, Iris Xe `46A6`, Tahoe 26.7.3; its `UTBMap.kext` and AppleALC
   path were checked against ours.

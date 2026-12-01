@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "USB map for the Latitude 7430 2-in-1, read from this machine's ACPI namespace",
+    "USB map for the Latitude 7430 2-in-1, read from the model's ACPI namespace",
     "and its live xHCI port registers (see docs/DESIGN.md). Port numbers are the",
     "xHCI hardware port indexes that macOS enumerates once USBToolBox removes the",
     "firmware's port definitions.",
@@ -16,7 +16,7 @@
       "ports": [
         { "name": "HS01", "port": 1, "type": 0, "comment": "PCH USB2" },
         { "name": "HS02", "port": 2, "type": 0, "comment": "PCH USB2" },
-        { "name": "HS03", "port": 3, "type": 3, "comment": "USB-A 3.2 Gen 1 (PowerShare)" },
+        { "name": "HS03", "port": 3, "type": 3, "comment": "USB-A 3.2 Gen 1 (PowerShare); USB2 lane, confirmed with a 1a40:0101 hub" },
         { "name": "HS04", "port": 4, "type": 0, "comment": "PCH USB2" },
         { "name": "HS05", "port": 5, "type": 0, "comment": "PCH USB2" },
         { "name": "HS06", "port": 6, "type": 255, "comment": "Integrated webcam 0c45:6a18" },
@@ -24,9 +24,9 @@
         { "name": "HS08", "port": 8, "type": 255, "comment": "Broadcom BCM58200 ControlVault" },
         { "name": "HS09", "port": 9, "type": 0, "comment": "PCH USB2" },
         { "name": "HS10", "port": 10, "type": 255, "comment": "Intel AX211 Bluetooth 8087:0033" },
-        { "name": "SS01", "port": 13, "type": 3, "comment": "USB-A 3.2 Gen 1 SuperSpeed" },
-        { "name": "SS02", "port": 14, "type": 3, "comment": "SuperSpeed" },
-        { "name": "SS03", "port": 15, "type": 3, "comment": "SuperSpeed" }
+        { "name": "SS01", "port": 13, "type": 3, "comment": "USB-A 3.2 Gen 1 SuperSpeed; expected on SS01 (only PCH SS connector)" },
+        { "name": "SS02", "port": 14, "type": 3, "comment": "PCH SuperSpeed lane, no confirmed external connector" },
+        { "name": "SS03", "port": 15, "type": 3, "comment": "PCH SuperSpeed lane, no confirmed external connector" }
       ]
     },
     {

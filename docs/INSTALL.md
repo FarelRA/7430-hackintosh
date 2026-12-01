@@ -67,7 +67,7 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `BlueToolFixup.kext` | acidanthera/BrcmPatchRAM | |
 | `VoodooPS2Controller.kext` | acidanthera/VoodooPS2 + `src/patches/voodoops2-shutfix.patch` | keyboard survives a warm restart |
 | `VoodooInput.kext` | acidanthera/VoodooInput | one standalone copy, loaded before VoodooI2C/VoodooPS2 |
-| `AppleALC.kext` | acidanthera/AppleALC + `src/audio/layout143.xml` | our ALC289 layout |
+| `AppleALC.kext` | acidanthera/AppleALC + `src/audio/layout143.xml` | the ALC289 layout |
 | `VoodooI2C.kext` + `VoodooI2CHID.kext` | VoodooI2C/VoodooI2C | VoodooGPIO TigerLake-LP `start()` fix applied here |
 | `VoodooInjector.kext` | Qonfused/VoodooInjector + `src/patches/voodooinjector/Info.plist` | ALPS + Wacom personalities |
 | `IntelBluetoothFirmware.kext` | OpenIntelWireless | AX211 firmware |
@@ -104,6 +104,10 @@ omitted, and writes `local/smbios.env` (0600, gitignored). It builds
 the EFI by default; `--no-apply` skips that, `--show` prints what is stored,
 `--file PATH` changes the location, and `--force` overwrites an existing file.
 
+Check the serial at [checkcoverage.apple.com](https://checkcoverage.apple.com).
+A generated serial must come back **invalid**; if it belongs to a real Mac,
+generate another one. Never commit or upload a `config.plist` containing it.
+
 `04-make-efi.py` also accepts `--smbios-file PATH` or the `SMBIOS_*` environment
 variables, `--out DIR` and `--no-utbmap` (debugging only; reuse the existing
 map). Output is `out/EFI/` (the ESP root) plus `out/EFI.sha256`.
@@ -123,10 +127,23 @@ warning into a failure. The CI step accepts 2 explicitly.
    `EFI/BOOT/BOOTx64.efi` and `EFI/OC/...`.
 3. Boot the stick from the Dell F12 menu. Set the BIOS options in
    [BIOS](BIOS.md) first; C-States and Lid Switch matter.
-4. Boot once with `-v` (already in `boot-args`) and check the picker and the
-   installer. Use [TESTING](TESTING.md) to record results.
+4. Check the picker and the installer. `boot-args` is quiet by default; add
+   `-v keepsyms=1 debug=0x100` on that boot if you need the text log. Use
+   [TESTING](TESTING.md) to record results.
 5. After macOS is installed, mount the internal ESP and copy the same `EFI/`
    there.
+
+   If you dual-boot Linux from the same ESP (for example with Limine), check it
+   read-only before and after copying and keep a backup:
+
+   ```sh
+   sudo fsck_msdos -n /dev/disk0s1       # macOS; Linux: sudo fsck.fat -n /dev/nvme0n1p1
+   sudo cp -R /Volumes/ESP/EFI /Volumes/BACKUP/EFI-$(date +%F)
+   ```
+
+   A corrupted shared ESP can rename kext files to `FSCK0000.000` and cause a
+   kernel panic with dead keyboard and trackpad. Do not run a repairing
+   `fsck` on it while Linux and macOS both depend on it.
 
 Keep the installer USB and a second known-good EFI; see [ROLLBACK](ROLLBACK.md).
 
@@ -147,7 +164,14 @@ payloads are installed **inside macOS**:
    `AutoPkg-Assets.pkg` is in the same directory for fresh installs; that path
    also needs `AutoPkgInstaller.kext` 1.0.4 in the EFI,
    `csr-active-config=0xA03` and `-autopkgbeta`.
-3. Reboot.
+3. Reboot and confirm the driver loaded:
+
+   ```sh
+   kmutil showloaded | grep -i TGL
+   ```
+
+   You should see `AppleIntelTGLCompat`, `AppleIntelTGLGraphics` and
+   `AppleIntelTGLGraphicsFramebuffer`.
 
 Do not enable `WhateverGreen.kext` together with `WhateverXe.kext`. Do not use
 `AMFIPass`: WEX wants `AMFIAnchor.kext` + `AMFIAnchorInjector.kext` with AMFI
@@ -176,12 +200,13 @@ sudo sh tools/wifi-boot/install.sh     # remove: sudo sh tools/wifi-boot/uninsta
 
 ### USB check
 
-`UTBMap.kext` is generated from `src/usb/ports.json`. The only unverified
-assignment is the USB-A connector (port 3). Confirm it on this unit:
+`UTBMap.kext` is generated from `src/usb/ports.json`. The USB-A connector is
+confirmed as PCH root port **3** (`HS03`, USB 2 lane) with SuperSpeed on
+`SS01` (port 13). Re-check on your unit:
 
 ```sh
 ./tools/probe-usb.py
-# plug a USB stick into USB-A, then
+# plug a USB device into USB-A, then
 ./tools/probe-usb.py
 ```
 
@@ -190,14 +215,24 @@ The port that turns `CCS` is the one to use. If it differs, edit
 
 ### Sleep
 
-Start with:
+Sleep (Deep Idle) is **enabled** in this build. Apply:
 
 ```sh
+sudo pmset -a disablesleep 0
 sudo pmset -a hibernatemode 0 standby 0 powernap 0 tcpkeepalive 0
 ```
 
-Test one hour before trusting it. Details and the required BIOS settings are
-in [DESIGN](DESIGN.md#sleep-s0ix--deep-idle) and [BIOS](BIOS.md).
+The experimental S0ix flags (`-s0ixhdapm -s0ixishpm -s0ixl12 -s0ixwifipm
+-s0ixpwrbtnwake -s0ixrefclk`) are already in `boot-args`. Test one hour, then
+overnight, before trusting it. If a wake path regresses, drop `-s0ixwifipm`
+first, then `-s0ixishpm`, then `-s0ixl12`. To turn sleep off temporarily:
+
+```sh
+sudo pmset -a disablesleep 1
+```
+
+Details and the required BIOS settings are in
+[DESIGN](DESIGN.md#sleep-s0ix--deep-idle) and [BIOS](BIOS.md).
 
 ## 7. Use the CI artifact
 
@@ -216,7 +251,8 @@ gh run download <run-id> -n 7430-EFI -D /tmp/7430-EFI
 
 The artifact has **placeholder SMBIOS values**. Either personalize before
 uploading, or edit `EFI/OC/config.plist` → `PlatformInfo > Generic` after
-downloading. Copy `EFI/` to the root of a FAT32 stick, boot once with `-v`,
-then move it to the internal ESP.
+downloading. Copy `EFI/` to the root of a FAT32 stick, boot once (add
+`-v keepsyms=1 debug=0x100` only if you need the log), then move it to the
+internal ESP.
 
 Build errors are collected in [TROUBLESHOOTING](TROUBLESHOOTING.md).

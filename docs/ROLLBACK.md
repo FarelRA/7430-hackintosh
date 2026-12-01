@@ -17,8 +17,11 @@ The risky pieces are graphics, sleep and ACPI. Keep a recovery path for each.
 
 1. Boot from the USB installer.
 2. Mount the internal ESP (`diskutil list`, `diskutil mount disk0s1`).
-3. Replace `EFI/OC/config.plist` with the backup, or restore the whole `EFI`.
-4. Reboot.
+3. Check it read-only **before** writing (`sudo fsck_msdos -n /dev/disk0s1`).
+   If the ESP is shared with Linux (for example Limine), a repairing fsck can
+   rename kexts to `FSCK0000.000`.
+4. Replace `EFI/OC/config.plist` with the backup, or restore the whole `EFI`.
+5. Reboot.
 
 Emergency NVRAM reset: `ResetNvramEntry.efi` is included in
 `EFI/OC/Drivers` and the picker entry is enabled.
@@ -36,8 +39,9 @@ Then boot with the fallback: disable `WhateverXe.kext` and
 `AMFIAnchor*.kext` in `Kernel > Add` (`Enabled = false`). macOS falls back to
 the basic framebuffer; you can still install a different WEX/Graphics pair.
 
-If the screen goes dark during boot, try `-wex-edp-keep` (Tiger Lake only) or
-the previous WEX release (0.8.5 / 0.8.3).
+If the screen goes dark during boot, check `-igfxdvmt` and the
+`framebuffer-stolenmem` property first, then try the previous WEX release
+(0.8.5 / 0.8.3). `-wex-tgl-edp-keep` is Tiger Lake only and does nothing here.
 
 ## Wi-Fi regression
 
@@ -50,14 +54,22 @@ the previous WEX release (0.8.5 / 0.8.3).
 
 ## Sleep / CPUID regression
 
-- Clear `Kernel > Emulate > Cpuid1Data` and `Cpuid1Mask` to go back to the
-  native Alder Lake CPUID. S0ix drops to 0 % but the machine boots normally.
-- Remove `SSDT-DEEPIDLE.aml` and `S0ixStandby.kext`; set
-  `pmset -a hibernatemode 0 standby 0`.
-- Keep `-wex-s0-csb-resync` out until sleep is stable.
-- If lid wake fails, add `-s0ixecwake` (EC GPE) before touching the SSDT.
-- If the machine hangs on wake, boot with `-s0ixnogpureset` for one cycle and
-  collect `sudo dmesg` / `pmset -g log`.
+Sleep is enabled in this build, with the experimental S0ix flags on. Roll back
+in this order:
+
+1. Drop `-s0ixwifipm` (Wi-Fi D3), then `-s0ixishpm` (ISH), then `-s0ixl12`
+   (PCI-PM L1.2). Keep the rest.
+2. Disable sleep without touching the EFI:
+   `sudo pmset -a disablesleep 1`.
+3. Clear `Kernel > Emulate > Cpuid1Data` and `Cpuid1Mask` to go back to the
+   native Alder Lake CPUID. S0ix drops to 0 % but the machine boots normally.
+4. Remove `SSDT-DEEPIDLE.aml` and `S0ixStandby.kext`; set
+   `pmset -a hibernatemode 0 standby 0`.
+5. Keep `-wex-s0-csb-resync` out until sleep is stable.
+6. If lid wake fails, `-s0ixecwake` (EC GPE) is the last resort before
+   touching the SSDT.
+7. If the machine hangs on wake, boot with `-s0ixnogpureset` for one cycle and
+   collect `sudo dmesg` / `pmset -g log`.
 
 ## Audio regression
 
