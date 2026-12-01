@@ -203,7 +203,8 @@ Profit" for NootedGreen).
   Xe acceleration.
 - [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
   — the primary reference: i7-1265U, Iris Xe `46A8`, Tahoe 26.7.1, BIOS
-  1.41.0. Same SKU as this machine.
+  1.41.0. Same SKU as this machine, which now runs BIOS 1.44.0; the SSDT
+  renames were re-verified against its DSDT.
 - [NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI)
   — i7-1270P, Iris Xe `46A6`, Tahoe 26.7.3; its `UTBMap.kext` and AppleALC
   path were checked against ours.

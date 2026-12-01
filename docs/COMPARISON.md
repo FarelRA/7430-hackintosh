@@ -8,7 +8,7 @@ every choice was ruled on. This page is the decision log.
 
 - **Reference A (primary):** [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
   — i7-1265U, `46A8`, Tahoe 26.7.1 (25G241), BIOS 1.41.0. Same SKU as this
-  machine. Docs:
+  machine (our unit now runs BIOS 1.44.0). Docs:
   [KEXTS](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/KEXTS.md),
   [ACPI](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/ACPI.md),
   [BOOT-ARGS](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/BOOT-ARGS.md),
@@ -88,8 +88,10 @@ Stock `SMCDellSensors` exposes no fan RPM on this generation. Reference A's
 workloop. Source vendored in `src/kexts/SMCDellDDV-src/` and built in CI.
 
 ### DeviceProperties (merged)
-Their `PciRoot(0x0)/Pci(0x17,0x0)` → `compatible = pci8086,a182` (ISH) and
-audio `AFGLowPowerState = 00000000` are added to our iGPU/audio properties.
+Reference A's `compatible = pci8086,a182` (ISH) and audio
+`AFGLowPowerState = 00000000` are adopted. Reference A targets
+`Pci(0x17,0x0)`; this unit's `ISHD._ADR` is `0x00120000`, so the property is
+bound at `Pci(0x12,0x0)` instead. The audio property is unchanged.
 
 ## Kept (deliberately different)
 

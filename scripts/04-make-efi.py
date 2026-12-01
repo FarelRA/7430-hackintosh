@@ -134,7 +134,8 @@ TOOLS = ["OpenShell.efi"]
 
 GPU_PATH = "PciRoot(0x0)/Pci(0x2,0x0)"
 AUDIO_PATH = "PciRoot(0x0)/Pci(0x1F,0x3)"
-ISH_PATH = "PciRoot(0x0)/Pci(0x17,0x0)"
+# ISHD._ADR is 0x00120000 on this unit (00:12.0), not 0x17.0.
+ISH_PATH = "PciRoot(0x0)/Pci(0x12,0x0)"
 AUDIO_LAYOUT = 143
 
 STOLEN_MEM_60MB = bytes.fromhex("0000C003")

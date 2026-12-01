@@ -12,6 +12,7 @@ its own DSDT, codec dump and port registers.
 |---|---|
 | Model | Dell Latitude 7430 2-in-1 (chassis type 31) |
 | Board / SKU | `0G8YFK` A00 / `0B0C` |
+| BIOS | `1.44.0` (2026-09-24); ACPI renames verified against this dump |
 | CPU | Intel Core i7-1265U (2P + 8E, 10 cores / 12 threads) |
 | iGPU | Intel Iris Xe `8086:46A8` rev `0x0C`, 96 EU |
 | RAM | 2 × 8 GB DDR4-3200, dual channel |
@@ -324,11 +325,15 @@ hda-gfx           = "onboard-1"
 AFGLowPowerState = 00000000
 ```
 
-Integrated Sensor Hub — `PciRoot(0x0)/Pci(0x17,0x0)`:
+Integrated Sensor Hub — `PciRoot(0x0)/Pci(0x12,0x0)`:
 
 ```text
 compatible = "pci8086,a182"
 ```
+
+`ISHD._ADR` is `0x00120000` in this machine's DSDT, matching `00:12.0`
+(`8086:51fc`). The reference EFI points at `Pci(0x17,0x0)`, which does not
+exist on this unit; binding the compatible string there would do nothing.
 
 ### SIP
 
