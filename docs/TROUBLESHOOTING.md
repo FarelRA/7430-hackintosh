@@ -62,6 +62,13 @@ Linux this is expected for the kexts that only compile on macOS.
 
 ## Boot and ACPI
 
+### OpenCore picker shows only Windows
+
+Recovery entries are auxiliary. If `Misc > Boot > HideAuxiliary` is `true`,
+the picker hides them until you press **Space**. This repo now defaults it to
+`false`, so `macOS Base System` appears directly. On an older EFI, press Space
+in the picker instead of rebuilding.
+
 ### `AE_ALREADY_EXISTS` or an ACPI rename stops matching
 
 The DSDT changed (usually after a BIOS update), so a `Find` no longer occurs
