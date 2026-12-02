@@ -58,7 +58,9 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
 
 - **Graphics:** WhateverXe + WhateverXe-Graphics for Iris Xe `46A8`; the WEX
   eDP patch trains the internal panel at its eDP 1.4 optional rate, with
-  `-wex-edp-keep` as the firmware-trained mode.
+  `-wex-edp-keep` as the firmware-trained mode. The TGL stability patch adds
+  GPU-reset recovery (`-wex-tgl-gpurec`) so a hung render engine does not take
+  the whole system down.
 - **ACPI:** SSDT pack from the 7430 DSDT, including `SSDT-7430-I2C`
   for the dual I2C-HID touch devices and `SSDT-DEEPIDLE` for S0ix.
 - **Audio:** custom AppleALC ALC289 layout `143` + SimpleHDA (Tahoe has no

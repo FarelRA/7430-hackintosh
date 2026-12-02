@@ -209,10 +209,14 @@ personality, or internal ports not marked `255`.
 
 ## Graphics (Iris Xe)
 
-`WhateverXe.kext` is built from 0.8.7 plus `src/patches/whateverxe-csb-resync.patch`
-and `src/patches/whateverxe-edp.patch`. The first makes `-wex-s0-csb-resync`
-real; the second adds the internal panel's eDP link handling. The signed
-WhateverXe-Graphics package provides `AppleIntelTGLGraphics.kext`,
+`WhateverXe.kext` is built from 0.8.7 plus `src/patches/whateverxe-csb-resync.patch`,
+`src/patches/whateverxe-edp.patch` and
+`src/patches/whateverxe-tgl-stability.patch`. The first makes
+`-wex-s0-csb-resync` real; the second adds the internal panel's eDP link
+handling; the third adds opt-in Tiger Lake GPU-reset recovery
+(`-wex-tgl-gpurec`, `-wex-tgl-gpurec-halt`, `-wex-tgl-stampfix`) and the VA
+plug-in null-slot guard (`-wex-va-nullguard`). The signed WhateverXe-Graphics
+package provides `AppleIntelTGLGraphics.kext`,
 `AppleIntelTGLGraphicsFramebuffer.kext` and `AppleIntelTGLCompat.kext`; it is
 installed inside macOS, not in the EFI.
 
@@ -268,11 +272,12 @@ trackpad line across the Deep Idle halt and masks the trackpad again on the
 way out. It loads after Lilu, VoodooPS2Controller and VoodooI2C and needs no
 boot argument.
 
-`WhateverXe.kext` is built from 0.8.7 plus brandonedley's csb-resync patch and
-`src/patches/whateverxe-edp.patch`, so `-wex-s0-csb-resync` and the internal
-panel's optional-rate handling exist. Stock 0.8.7 has neither. With
-`-s0ixnogpureset` the GPU keeps its retained CSB state across wake instead of
-being reset.
+`WhateverXe.kext` is built from 0.8.7 plus brandonedley's csb-resync patch,
+`src/patches/whateverxe-edp.patch` and
+`src/patches/whateverxe-tgl-stability.patch`, so `-wex-s0-csb-resync`, the
+internal panel's optional-rate handling and the Tiger Lake GPU-reset recovery
+exist. Stock 0.8.7 has none of them. With `-s0ixnogpureset` the GPU keeps its
+retained CSB state across wake instead of being reset.
 
 Lid wake uses `LID0._PRW`, which returns a real GPE (`PPRW()` →
 `EEAC(0x03,0)`, level 3). `-s0ixecwake` is the wake mode for laptops without
@@ -360,6 +365,7 @@ preset from Aniket601/Universal-AlderLake-IrisXe (BSD-3-Clause).
 npci=0x2000
 -allow3d -disablegfxfirmware -igfxdvmt
 -wex-s0-csb-resync -s0ixnogpureset
+-wex-tgl-gpurec -wex-tgl-gpurec-halt -wex-tgl-stampfix -wex-va-nullguard
 -s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm -s0ixpwrbtnwake -s0ixrefclk -s0ixd3
 -itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff -btleadvnodupfilter
 -itlwmwpa3 -btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2
@@ -374,6 +380,10 @@ alcid=143
 | `-igfxdvmt` | DVMT is fixed at 60 MB on the 7430 |
 | `-wex-s0-csb-resync` | keeps GPU CSB state across Deep Idle (patched WEX) |
 | `-s0ixnogpureset` | let the retained CSB survive; pair with the WEX patch |
+| `-wex-tgl-gpurec` | restore the render-domain registers a GPU reset wipes, so the native reset path completes instead of livelocking (patched WEX) |
+| `-wex-tgl-gpurec-halt` | halt the sibling render engine before the shared GDRST, then resume it, matching the hardware reset sequence |
+| `-wex-tgl-stampfix` | complete a stamp that never retires on an otherwise idle engine, so a hung client gets an error instead of freezing the system |
+| `-wex-va-nullguard` | skip empty renderer slots in the VA plug-in instead of dereferencing them |
 | `-s0ixhdapm` | HDA clock gating during Deep Idle (ADL-P tested, audio returns) |
 | `-s0ixishpm` | ISH power-gates itself; the 7430's ISH is `51fc`, a known ID |
 | `-s0ixl12` | PCI-PM L1.2 on root-port links, so an idle NVMe does not hold PC3 |

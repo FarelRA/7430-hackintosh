@@ -61,6 +61,7 @@ ioreg -l | grep -E 'WEXEDPRate|WEXEDPFirmwareLink|WEXEDPLink|WEXEDPKeep'
 | Firmware-trained mode | with `-wex-edp-keep`, `WEXEDPKeepReady = Yes` and `WEXEDPKeep` reports the link kept (reasons 0) |
 | Brightness | slider + F1/F2 (PNLF + BrightnessKeys) |
 | Display sleep/wake | `pmset displaysleepnow` then keypress; with `-wex-edp-blank` the panel stays powered and only scanout stops |
+| GPU reset recovery | after a reset, `TGLGpuRecReady = Yes`, `TGLGpuRecLive` counters advance, and the session survives instead of freezing |
 | HDMI / USB-C DP | external display, hotplug |
 | H.264 / HEVC decode | QuickTime 1080p60 file |
 

@@ -86,6 +86,13 @@ S0ix residency is 0 %. With it the same machine reports PC10 97–99 % and
   `SUPPORTED_LINK_RATES` table into the legacy codes the donor reads, writes
   `LINK_RATE_SET` before `LINK_BW_SET = 0`, and adds the firmware-trained
   `-wex-edp-keep` mode.
+- **WhateverXe 0.8.7 has no Tiger Lake GPU-reset recovery.** This build adds
+  `src/patches/whateverxe-tgl-stability.patch` (SaqibAlMalik `tgl-stability`,
+  WEX #109): `-wex-tgl-gpurec` restores the registers a GDRST wipes,
+  `-wex-tgl-gpurec-halt` halts the sibling engine first, `-wex-tgl-stampfix`
+  completes an orphaned stamp on an idle engine, and `-wex-va-nullguard` skips
+  empty VA renderer slots. The patch keeps its CPU tests and the build asserts
+  `-wex-tgl-gpurec` is in the binary.
 - **Not copied:** upstream keeps sleep off by default (`pmset disablesleep 1`)
   because it tested only 30 minutes. This build enables it and turns on the
   experimental S0ix flags instead.

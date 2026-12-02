@@ -23,7 +23,7 @@ done
 
 ### A source patch does not apply
 
-`03-build-kexts.py` applies four patches with `git apply` and aborts if they no
+`03-build-kexts.py` applies five patches with `git apply` and aborts if they no
 longer match:
 
 | Patch | Target |
@@ -31,12 +31,14 @@ longer match:
 | `src/patches/voodoops2-shutfix.patch` | `vendor/VoodooPS2` |
 | `src/patches/whateverxe-csb-resync.patch` | `vendor/WhateverXe` |
 | `src/patches/whateverxe-edp.patch` | `vendor/WhateverXe` |
+| `src/patches/whateverxe-tgl-stability.patch` | `vendor/WhateverXe` |
 | VoodooGPIO TigerLake-LP `start()` (inline `python3`) | `vendor/VoodooI2C/Dependencies/VoodooGPIO` |
 
 A fresh `./scripts/01-fetch-deps.py --pinned` resets the trees to the pinned commits. If
 the upstream tip moved, re-read the patch against the new source; do not drop
 the fix silently. The WhateverXe build also asserts that
-`-wex-s0-csb-resync` and `-wex-edp-keep` are present in the built binary.
+`-wex-s0-csb-resync`, `-wex-edp-keep` and `-wex-tgl-gpurec` are present in the
+built binary.
 
 ### `xcodebuild not found` / `xcrun not found`
 
@@ -256,6 +258,29 @@ cause dark wakes.
 
 Drop `-wex-s0-csb-resync` for one cycle, or add `-s0ixnogpureset` if it is
 missing. Collect `sudo dmesg` and `pmset -g log`.
+
+### GPU reset, WindowServer watchdog, whole system freeze
+
+This is the Tiger Lake render-engine stall, not a kernel panic. The crash
+reports in `/Library/Logs/DiagnosticReports` show a `gpuRestart` with
+`WAIT_ON_SEMAPHORE | WAIT_ON_SCANLINE`, a context-status buffer whose read
+pointer has passed its write pointer, and then a `WindowServer` spin/watchdog.
+WhateverXe 0.8.7 does not restore the render-domain registers a GDRST wipes,
+so its own reset path can livelock.
+
+`src/patches/whateverxe-tgl-stability.patch` adds the opt-in recovery:
+
+| Flag | Effect |
+|---|---|
+| `-wex-tgl-gpurec` | restore RCU_MODE, the CCS extras and the RCS whitelist after a reset, and replay the sibling engine, so the native recovery finishes |
+| `-wex-tgl-gpurec-halt` | halt the sibling render engine before the shared GDRST and resume it afterwards |
+| `-wex-tgl-stampfix` | if a stamp never retires while the engine is idle, complete it so the client gets an error instead of the system hanging |
+| `-wex-va-nullguard` | skip empty renderer slots in the VA plug-in instead of crashing |
+
+All four are in the shipped string. If a boot still hangs, the first A/B is to
+drop `-wex-tgl-gpurec-halt` (the most invasive switch); the second is to drop
+`-wex-tgl-stampfix`. Never use `-x` to work around this: Safe Mode prevents the
+ESP mount and the accelerator kexts from loading.
 
 ## USB
 

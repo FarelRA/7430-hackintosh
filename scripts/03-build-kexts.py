@@ -414,6 +414,11 @@ def build_whateverxe() -> None:
         run(["git", "-C", str(wex), "apply", "--whitespace=nowarn",
              str(ROOT / "src" / "patches" / "whateverxe-edp.patch")],
             err="WhateverXe eDP patch does not apply")
+    if "wex-tgl-gpurec" not in source.read_text():
+        print("  applying WhateverXe TGL stability patch")
+        run(["git", "-C", str(wex), "apply", "--whitespace=nowarn",
+             str(ROOT / "src" / "patches" / "whateverxe-tgl-stability.patch")],
+            err="WhateverXe TGL stability patch does not apply")
     print("=== WhateverXe (patched) ===")
     run([sys.executable, str(wex / "tools" / "build.py"), "--release",
          "--sdk", str(DEPS / "MacKernelSDK"), "--lilu", str(LILU_DEV),
@@ -427,6 +432,8 @@ def build_whateverxe() -> None:
         die("built WhateverXe has no -wex-s0-csb-resync")
     if b"wex-edp-keep" not in image:
         die("built WhateverXe has no -wex-edp-keep")
+    if b"wex-tgl-gpurec" not in image:
+        die("built WhateverXe has no -wex-tgl-gpurec")
 
 
 def build_s0ixstandby(jobs: int) -> None:
