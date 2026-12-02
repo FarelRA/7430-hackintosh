@@ -857,10 +857,10 @@ index 5153dd6..ccd9544 100644
          uint8_t sum=0;for(unsigned i=0;i<128;++i)sum+=e[128*n+i];
          if(sum)return nullptr;
 diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
-index 211a291..655b442 100644
+index 03b0578..e354ef3 100644
 --- a/WhateverXe/kern_xe.cpp
 +++ b/WhateverXe/kern_xe.cpp
-@@ -91,6 +91,11 @@ void endTGLBootMode(void *path) {
+@@ -92,6 +92,11 @@ void endTGLBootMode(void *path) {
  #include "kern_adls_clock.hpp"
  #include "kern_adls_boot.hpp"
  #include "kern_tgl_combo_signal.hpp"
@@ -872,7 +872,7 @@ index 211a291..655b442 100644
  #include "kern_tgl_panel_depth.hpp"
  #include "kern_xelp_panel_power.hpp"
  #include "kern_display13_panel.hpp"
-@@ -4772,6 +4777,7 @@ struct Display13FBPowerContext {
+@@ -4837,6 +4842,7 @@ struct Display13FBPowerContext {
      bool tcSignalReady[4] {};
      IOLock *panelLock {};
      Display13Panel::State panel;
@@ -880,7 +880,7 @@ index 211a291..655b442 100644
      bool panelFaulted {};
      bool bootPanel {};
      OSObject *firmwareLink {}; // Borrowed from the adopted path. Cleared before port stop.
-@@ -6846,7 +6852,7 @@ bool XE::wrapAlderLakeNGetOSInformation(IOService *controller) {
+@@ -6911,7 +6917,7 @@ bool XE::wrapAlderLakeNGetOSInformation(IOService *controller) {
  	memcpy(reinterpret_cast<uint8_t *>(controller)+0xB48,&dcPolicy[1],sizeof(uint32_t));
  	s->adlnTopologyController=controller;
   s->tglObservationController=controller;
@@ -889,7 +889,7 @@ index 211a291..655b442 100644
  	controller->setProperty("N97FBConnectorPolicy",copy+0x20,24*Display13FBTopology::Ports);
  	controller->setProperty("N97FBDMCPolicy",dcPolicy,sizeof(dcPolicy));
  	return true;
-@@ -7659,21 +7665,273 @@ bool XE::display13AUXReady(void *port,bool command,bool retained) {
+@@ -7724,21 +7730,273 @@ bool XE::display13AUXReady(void *port,bool command,bool retained) {
   Display13FBPowerIO io {c.map};return c.bridge.beginAUXCommand(io,config[0]);
  }
  
@@ -1169,7 +1169,7 @@ index 211a291..655b442 100644
  }
  uint32_t XE::wrapDisplay13I2CAUX(void *port,uint32_t command,uint32_t *packet,uint32_t length,uint8_t flag) {
   auto &c=display13FBPower;if(!c.lock)return kIOReturnNotReady;
-@@ -7893,7 +8151,9 @@ uint32_t XE::wrapDisplay13PortTraining(void *port,void *request) {
+@@ -7958,7 +8216,9 @@ uint32_t XE::wrapDisplay13PortTraining(void *port,void *request) {
   if(valid)p[0x11A]&=p[0x10];
   IOLockUnlock(c.lock);
   if(!valid || (needsDSCOff && !display13BootPanelDSCOff(port,ddi)))return kIOReturnNotReady;
@@ -1180,7 +1180,7 @@ index 211a291..655b442 100644
  }
  // Deferred native clock writes are per pipe and protected by the display
  // owner lock. The native port disable finishes them before PLL/DDI teardown.
-@@ -7982,6 +8242,21 @@ bool XE::processDisplay13FramebufferSST(KernelPatcher &patcher,size_t index,mach
+@@ -8047,6 +8307,21 @@ bool XE::processDisplay13FramebufferSST(KernelPatcher &patcher,size_t index,mach
    {disable,wrapDisplay13DisablePort,orgDisplay13DisablePort}
   };
   display13FBSSTHooksReady=patcher.routeMultiple(index,routes,arrsize(routes),address,size);patcher.clearError();
@@ -1202,7 +1202,7 @@ index 211a291..655b442 100644
   return display13FBSSTHooksReady;
  }
  
-@@ -8139,6 +8414,80 @@ uint32_t XE::wrapDisplay13TrainingPattern(void *path,uint32_t pattern) {
+@@ -8204,6 +8479,80 @@ uint32_t XE::wrapDisplay13TrainingPattern(void *path,uint32_t pattern) {
   if(result || pattern>5)return result;
   return program(false)?0:kIOReturnNotReady;
  }
@@ -1283,7 +1283,7 @@ index 211a291..655b442 100644
  uint32_t XE::wrapDisplay13GMBus(IOService *controller,uint32_t bus,uint32_t speed,void *request) {
      // Extending the donor's pin bound is not permission to use an arbitrary
      // Type-C DDC bus. Only the retained controller's selected TMDS wiring
-@@ -8690,6 +9039,9 @@ uint32_t XE::wrapAlderLakeNPortDDC(OSObject *port,uint32_t block,uint8_t *data,b
+@@ -8755,6 +9104,9 @@ uint32_t XE::wrapAlderLakeNPortDDC(OSObject *port,uint32_t block,uint8_t *data,b
      uint64_t r[8] {1,block,force,0,0,config ? config[0] : 9};
      auto root=IORegistryEntry::getRegistryRoot();if(selected)root->setProperty("N97FBPortDDCEntry",r,sizeof(r));
      const auto result=FunctionCast(wrapAlderLakeNPortDDC,callbackXE->orgAlderLakeNPortDDC)(port,block,data,force);r[3]=result;
@@ -1293,7 +1293,7 @@ index 211a291..655b442 100644
      cachePanelDepth(port,block,data,result);
      if(selected) {
          if(!result && data && (block==1 || block==2)) {
-@@ -8728,6 +9080,11 @@ bool XE::prepareDisplay13BootScanout(IOPCIDevice *pci) {
+@@ -8793,6 +9145,11 @@ bool XE::prepareDisplay13BootScanout(IOPCIDevice *pci) {
          boot.status==AlderLakeN::ReadoutStatus::Complete,boot.poweredPipes,boot.activePipes,trans,true);
      if(!display13PortReady(ddi,true)) {map->release();return false;}
      const bool dp=(adlnOutputWiring.links()&(1U<<ddi))!=0;
@@ -1305,7 +1305,7 @@ index 211a291..655b442 100644
      auto tc=Display13TC::Boot::capture(io,mapped && ddi>=3,ddi,0,dp);
      if(ddi>=3 && ddi<7)pci->setProperty("WEXDisplay13TCBoot",&tc,sizeof(tc));
      auto result=Display13Boot::prepareLinear(io,boot,mapped,ddi,xelpMemory,ddi>=3?&tc:nullptr,
-@@ -10766,6 +11123,61 @@ static bool display13RetainedEngine(bool repair) {
+@@ -10831,6 +11188,61 @@ static bool display13RetainedEngine(bool repair) {
      return Display13DBUF::retainedSlices(buffers,expected,true);
  }
  
@@ -1367,7 +1367,7 @@ index 211a291..655b442 100644
  // Called with the display owner lock. No framebuffer or connector owns this
  // transition. Native global wake and a transport that bypasses native wake
  // both enter here; a second caller must not reset an already running peer.
-@@ -10826,6 +11238,12 @@ bool XE::restoreDisplay13ResourcesLocked(void *power,bool waking) {
+@@ -10891,6 +11303,12 @@ bool XE::restoreDisplay13ResourcesLocked(void *power,bool waking) {
          cold[3]=io.read(reg);return cold[3]!=UINT32_MAX && (cold[3]&1);
      };
      result=Display13Power::restore(io,c.bridge.state,c.restorePending,selectDSI);
@@ -1380,7 +1380,7 @@ index 211a291..655b442 100644
      if(result.status==Display13Power::Status::Complete && c.restorePending) {
          // No clock/MBUS writes after any output starts scanning out.
          if(!Display13FBIRQ::consumersStopped(io,7,c.transcoders))result.status=Display13Power::Status::NotReady;
-@@ -14520,38 +14938,185 @@ void XE::display13PanelPWMEnable(void *access) {
+@@ -14653,38 +15071,185 @@ void XE::display13PanelPWMEnable(void *access) {
   }
   IOLockUnlock(c.lock);
  }
@@ -1573,7 +1573,7 @@ index 211a291..655b442 100644
  // Shared exact-donor panel corrections; physical adapters own admission.
  void XE::processNativePanel(KernelPatcher &patcher,size_t index,mach_vm_address_t address,size_t size) {
  			{
-@@ -18930,8 +19495,11 @@ void XE::wrapTGLModeTiming(void *controller,void *fb,void *timing) {
+@@ -19153,8 +19718,11 @@ void XE::wrapTGLModeTiming(void *controller,void *fb,void *timing) {
   auto port=*reinterpret_cast<void **>(path+0x3648);
   const auto ddi=tglPanelDepthPort(port);if(ddi>1)return;
   IOSimpleLockLock(tglAUXLock);
@@ -1587,7 +1587,7 @@ index 211a291..655b442 100644
   auto &depth=*reinterpret_cast<uint16_t *>(t+0x8A);
   const auto before=depth;
 diff --git a/WhateverXe/kern_xe.hpp b/WhateverXe/kern_xe.hpp
-index a74d506..6312c85 100644
+index f37e212..5c61dc3 100644
 --- a/WhateverXe/kern_xe.hpp
 +++ b/WhateverXe/kern_xe.hpp
 @@ -232,9 +232,14 @@ private:
@@ -1627,10 +1627,10 @@ index a74d506..6312c85 100644
   static void cachePanelDepth(void *port,uint32_t block,const uint8_t *data,uint32_t result);
   void processNativePanel(KernelPatcher &patcher,size_t index,mach_vm_address_t address,size_t size);
 diff --git a/tests/README.md b/tests/README.md
-index 5f0e3b8..6719118 100644
+index 444ccea..d8f1f62 100644
 --- a/tests/README.md
 +++ b/tests/README.md
-@@ -202,7 +202,7 @@ The registry contract checks that newly added scripts are not silently omitted.
+@@ -317,7 +317,7 @@ The registry contract checks that newly added scripts are not silently omitted.
  | --- | --- | --- |
  | `compat_exports.py` | Fixed `c004fc1a` donor imports, native DSB caller/field producers, mapped-memory extent, contiguous Gen12 PTE address encoding, DSB manager dispatch and zero-success return | Compiles the complete Compat translation unit with kernel/IOKit boundary mocks, retaining export asm names. Executes MMIO, DSB allocation/zeroing/PTE installation/publication, failure/retry, clock and lifecycle. Hardware DMA, the system mapper and actual DSB queue execution are outside this check |
  | Graphics activation (`compat_exports.py`, `host_publication.py`) | Either component alone must preserve firmware graphics; native drivers may start only with an active, compatible WEX plugin. Activation ABI 1 is a runtime registry token, independent of EFI/AuxKC linking | Executes the actual accepted pluginStart body, token publisher and complete Compat start consumer. Missing, malformed and incompatible tokens reject start. The early callback may copy read-only firmware facts after PCI publication; it must not initialize/configure the GPU. Actual host dispatch ignores unrelated notifications until a Graphics image arrives, then initializes once. Lilu's shouldLoad decision, OSKext dependency failure propagation, AuxKC construction and GOP scanout require separate loader/hardware validation |
@@ -3600,7 +3600,7 @@ index 62580a2..5c84801 100644
    if(ptr)for(unsigned off:{0U,1U,3U,6U,7U,9U,10U,144U}){bad=f;bad.vbt[f.ptr+off]^=1;assert(!parseInput(bad).panel.valid);}
    for(size_t n=0;n<f.vbt.size();++n)assert(!parse(f.vbt.data(),n,Family::AlderLakeP).valid());
 diff --git a/tests/fixtures/boot_argument_names.json b/tests/fixtures/boot_argument_names.json
-index 5d1c540..0a248d4 100644
+index c2a9ec7..77aa4b9 100644
 --- a/tests/fixtures/boot_argument_names.json
 +++ b/tests/fixtures/boot_argument_names.json
 @@ -148,6 +148,8 @@
@@ -3611,7 +3611,7 @@ index 5d1c540..0a248d4 100644
 +  "-wex-edp-blank": [],
    "-wex-dsi-hdmi-test": [],
    "-wex-dsi-power-test": [],
-   "-wex-s0-csb-resync": []
+   "-wex-no-edp": [],
 diff --git a/tests/tgl_panel_depth_route.py b/tests/tgl_panel_depth_route.py
 index 4c5dcc1..27b7823 100644
 --- a/tests/tgl_panel_depth_route.py
@@ -3659,7 +3659,7 @@ index 4c5dcc1..27b7823 100644
  }
  '''.replace('PRODUCTION',s[start:end])
 diff --git a/tools/test.py b/tools/test.py
-index cfbf11b..0150de5 100644
+index 30e0e46..08208d2 100644
 --- a/tools/test.py
 +++ b/tools/test.py
 @@ -37,12 +37,12 @@ xelp_combo_clock_guard display13_tc_preparation display13_tc_disconnect display1

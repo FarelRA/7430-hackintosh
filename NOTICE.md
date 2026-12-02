@@ -38,7 +38,15 @@ license and copyright.
   custom ALC289 layout are original work in this repo (MIT).
 - `src/patches/whateverxe-csb-resync.patch` is Brandon Edley's (brandonedley)
   `-wex-s0-csb-resync` work (WEX #203, commit a854010), applied to
-  WhateverXe 0.8.6 (BSD-3-Clause).
+  WhateverXe 0.8.7 (BSD-3-Clause).
+- `src/patches/whateverxe-edp.patch` is built on
+  [instinct457/WhateverXe](https://github.com/instinct457/WhateverXe)'s
+  `display13-edp-keep-086` branch (BSD-3-Clause): the Display13 AUX and power
+  groundwork, the firmware-trained `-wex-edp-keep` / `-wex-edp-blank` paths and
+  their tests. The eDP 1.4 optional-link-rate translation added to
+  `WhateverXe/kern_display13_edp_link.hpp` (`Rate`, `parseTable`, `pick`,
+  `rate`, `rateView`, `rateWrite`) and its test are original work in this repo
+  (MIT).
 - `src/patches/voodoops2-shutfix.patch` and the VoodooGPIO TigerLake-LP
   `start()` fix come from
   [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)

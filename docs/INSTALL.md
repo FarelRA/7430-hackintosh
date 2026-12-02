@@ -158,7 +158,7 @@ payloads are installed **inside macOS**:
 2. Open the pinned package that `01-fetch-deps.py` downloaded:
 
    ```sh
-   open vendor/releases/whateverxe-graphics/payload/WhateverXe-Graphics-0.4.5.pkg
+   open vendor/releases/whateverxe-graphics/payload/WhateverXe-Graphics-0.4.6.pkg
    ```
 
    `AutoPkg-Assets.pkg` is in the same directory for fresh installs; that path

@@ -77,11 +77,12 @@ S0ix residency is 0 %. With it the same machine reports PC10 97–99 % and
 - `Kernel > Emulate`: Ice Lake-U `0x000706E5` + mask. Leaf `0x1A` is not
   masked, so hybrid topology stays real.
 - `-s0ixnogpureset`, `npci=0x2000`.
-- **WhateverXe 0.8.6 has no `-wex-s0-csb-resync`.** This build uses 0.8.6 +
+- **WhateverXe 0.8.7 has no `-wex-s0-csb-resync`.** This build uses 0.8.7 +
   `src/patches/whateverxe-csb-resync.patch` (brandonedley, WEX #203) and assert
   that the string is in the binary.
-- **WhateverXe 0.8.6 has no eDP 1.4 optional-rate handling.** This build adds
-  `src/patches/whateverxe-edp.patch`: it translates the panel's
+- **WhateverXe 0.8.7 has no eDP 1.4 optional-rate handling.** This build adds
+  `src/patches/whateverxe-edp.patch`, built on instinct457's
+  `display13-edp-keep-086` branch: it translates the panel's
   `SUPPORTED_LINK_RATES` table into the legacy codes the donor reads, writes
   `LINK_RATE_SET` before `LINK_BW_SET = 0`, and adds the firmware-trained
   `-wex-edp-keep` fallback.

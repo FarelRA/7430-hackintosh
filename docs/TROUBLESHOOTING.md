@@ -138,7 +138,7 @@ once with `-ddvoff` to confirm the sensor kext is the cause.
 
 This is Alder Lake, so the Tiger Lake-only `-wex-tgl-edp-keep` does not apply. Check
 that `-igfxdvmt` and the `framebuffer-stolenmem` property are present, then
-try the previous WEX release (0.8.5 / 0.8.3). If the screen is dark only after
+try the previous WEX release (0.8.6 / 0.8.5). If the screen is dark only after
 wake, see the sleep section. Boot verbose (add `-v keepsyms=1 debug=0x100`)
 for one cycle to see where it stops.
 

@@ -6,15 +6,15 @@
     "tag": "1.0.8"
   },
   "whateverxe-graphics": {
-    "asset": "WhateverXe-Graphics-0.4.5.pkg",
+    "asset": "WhateverXe-Graphics-0.4.6.pkg",
     "repo": "b00t0x/WhateverXe-Graphics",
-    "sha256": "f6ec2bdcc4d826d9b5be4858da5f4c1b79cc5872ee93ab0ba9abfc3609e9aa37",
-    "tag": "v0.4.5"
+    "sha256": "70d5045937c3d34dabf6c5b7faf001bec904f6c64b6c1d4d0d350bea62200933",
+    "tag": "v0.4.6"
   },
   "whateverxe-graphics-autopkg": {
     "asset": "AutoPkg-Assets.pkg",
     "repo": "b00t0x/WhateverXe-Graphics",
-    "sha256": "7a56d4a2d92df4f1bba1c27eacf8a5e8208effc0493a83705d75a8e0f2188b2a",
-    "tag": "v0.4.5"
+    "sha256": "945e1e4105d248e3baadb276005d516257caaf26291a8a0e7c3a9544fc0e579a",
+    "tag": "v0.4.6"
   }
 }

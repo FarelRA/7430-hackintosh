@@ -203,7 +203,7 @@ personality, or internal ports not marked `255`.
 
 ## Graphics (Iris Xe)
 
-`WhateverXe.kext` is built from 0.8.6 plus `src/patches/whateverxe-csb-resync.patch`
+`WhateverXe.kext` is built from 0.8.7 plus `src/patches/whateverxe-csb-resync.patch`
 and `src/patches/whateverxe-edp.patch`. The first makes `-wex-s0-csb-resync`
 real; the second adds the internal panel's eDP link handling. The signed
 WhateverXe-Graphics package provides `AppleIntelTGLGraphics.kext`,
@@ -249,16 +249,16 @@ path is the fallback for a panel that will not retrain.
 
 Sleep is Deep Idle, not S3. Three things are required and all are in the EFI:
 
-1. `SSDT-DEEPIDLE` + `S0ixStandby.kext` (v0.6.3, built from the pinned commit).
+1. `SSDT-DEEPIDLE` + `S0ixStandby.kext` (v0.6.7, built from the pinned commit).
 2. `-s0ixnogpureset` and `hcpower=4,2` (IntelHybridCores).
 3. **Ice Lake CPUID spoof** in `Kernel > Emulate` (`Cpuid1Data`
    `5QYHAAAAgAAAAAAAAAAAAA==`). Without it XCPM parks at core C6, the package
    stays at PC6 and S0ix residency is 0 %. With it the reference machine
    reports PC10 at 97–99 % and ~0.9 W asleep.
 
-`WhateverXe.kext` is built from 0.8.6 plus brandonedley's csb-resync patch and
+`WhateverXe.kext` is built from 0.8.7 plus brandonedley's csb-resync patch and
 `src/patches/whateverxe-edp.patch`, so `-wex-s0-csb-resync` and the internal
-panel's optional-rate handling exist. Stock 0.8.6 has neither. With
+panel's optional-rate handling exist. Stock 0.8.7 has neither. With
 `-s0ixnogpureset` the GPU keeps its retained CSB state across wake instead of
 being reset.
 

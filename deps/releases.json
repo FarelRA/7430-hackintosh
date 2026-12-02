@@ -8,13 +8,13 @@
   {
     "name": "whateverxe-graphics",
     "repo": "b00t0x/WhateverXe-Graphics",
-    "tag": "v0.4.5",
-    "asset": "WhateverXe-Graphics-0.4.5.pkg"
+    "tag": "v0.4.6",
+    "asset": "WhateverXe-Graphics-0.4.6.pkg"
   },
   {
     "name": "whateverxe-graphics-autopkg",
     "repo": "b00t0x/WhateverXe-Graphics",
-    "tag": "v0.4.5",
+    "tag": "v0.4.6",
     "asset": "AutoPkg-Assets.pkg"
   }
 ]

@@ -38,8 +38,8 @@ The same EFI boots the Tahoe 26.7.1 Recovery environment from USB.
 |---|---|---|
 | Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes | **Verified in CI** |
 | OpenCore boot | picker appears, recovery starts, ACPI loads without `AE_ALREADY_EXISTS` | **Verified in Recovery** |
-| Graphics / Metal | Iris Xe accelerated, Metal supported | Display verified; acceleration needs the post-install package |
-| Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | Display verified; brightness needs installed macOS |
+| Graphics / Metal | Iris Xe accelerated, Metal supported | Needs the post-install WhateverXe-Graphics package |
+| Internal display / brightness | 1920×1080 eDP 1.4 optional-rate panel, PNLF + BrightnessKeys | Panel runs on the firmware framebuffer; the WEX eDP path handles the handover once the framebuffer loads |
 | Audio | speakers, headphone jack, internal/headset mic | Needs installed macOS |
 | Trackpad | ALPS pointer, tap, gestures | **Verified in Recovery** |
 | Touchscreen / pen | Wacom touch point, hover + pressure if pen | **Verified in Recovery** |
