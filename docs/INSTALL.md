@@ -222,10 +222,10 @@ sudo pmset -a disablesleep 0
 sudo pmset -a hibernatemode 0 standby 0 powernap 0 tcpkeepalive 0
 ```
 
-The experimental S0ix flags (`-s0ixhdapm -s0ixishpm -s0ixl12 -s0ixwifipm
+The experimental S0ix flags (`-s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm
 -s0ixpwrbtnwake -s0ixrefclk`) are already in `boot-args`. Test one hour, then
 overnight, before trusting it. If a wake path regresses, drop `-s0ixwifipm`
-first, then `-s0ixishpm`, then `-s0ixl12`. To turn sleep off temporarily:
+first, then `-s0ixishpm`, then `-s0ixclkpm`, then `-s0ixl12`. To turn sleep off temporarily:
 
 ```sh
 sudo pmset -a disablesleep 1

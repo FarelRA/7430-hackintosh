@@ -416,7 +416,7 @@ def main() -> int:
             "npci=0x2000 "
             "-allow3d -disablegfxfirmware -igfxdvmt "
             "-wex-s0-csb-resync -s0ixnogpureset "
-            "-s0ixhdapm -s0ixishpm -s0ixl12 -s0ixwifipm "
+            "-s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm "
             "-s0ixpwrbtnwake -s0ixrefclk -s0ixd3 "
             "-itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff "
             "-btleadvnodupfilter -itlwmwpa3 "

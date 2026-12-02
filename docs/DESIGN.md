@@ -348,7 +348,7 @@ preset from Aniket601/Universal-AlderLake-IrisXe (BSD-3-Clause).
 npci=0x2000
 -allow3d -disablegfxfirmware -igfxdvmt
 -wex-s0-csb-resync -s0ixnogpureset
--s0ixhdapm -s0ixishpm -s0ixl12 -s0ixwifipm -s0ixpwrbtnwake -s0ixrefclk -s0ixd3
+-s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm -s0ixpwrbtnwake -s0ixrefclk -s0ixd3
 -itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff -btleadvnodupfilter
 -itlwmwpa3 -btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2
 alcid=143
@@ -365,6 +365,7 @@ alcid=143
 | `-s0ixhdapm` | HDA clock gating during Deep Idle (ADL-P tested, audio returns) |
 | `-s0ixishpm` | ISH power-gates itself; the 7430's ISH is `51fc`, a known ID |
 | `-s0ixl12` | PCI-PM L1.2 on root-port links, so an idle NVMe does not hold PC3 |
+| `-s0ixclkpm` | experimental, with `-s0ixl12`: enables CLKREQ# on links whose endpoint advertises it, so they can enter PCI-PM L1.2 |
 | `-s0ixwifipm` | puts the CNVi Wi-Fi function in D3 for the halt (drop first if Wi-Fi does not return) |
 | `-s0ixpwrbtnwake` | makes sure PWRBTN_EN is armed for Deep Idle |
 | `-s0ixrefclk` | PCH display reference-clock workaround at Deep Idle |
@@ -392,7 +393,7 @@ that only trade one feature away for another; those are listed in
 Sleep is **enabled**: the config no longer ships a disabled-sleep default, and
 the post-install step sets `disablesleep 0`. All applicable non-test
 experimental S0ix features are on; if a wake path regresses, drop
-`-s0ixwifipm` first, then `-s0ixishpm`, then `-s0ixl12`.
+`-s0ixwifipm` first, then `-s0ixishpm`, then `-s0ixclkpm`, then `-s0ixl12`.
 
 The verbose debug trio (`-v keepsyms=1 debug=0x100`) is **not** in the shipped
 `boot-args`; booting is quiet now. Add it back for one boot when collecting a

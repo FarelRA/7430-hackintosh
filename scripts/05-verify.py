@@ -126,7 +126,7 @@ def check_config(makeefi) -> int:
     boot_args = nvram.get("boot-args", "")
     required_flags = [
         "-allow3d", "-disablegfxfirmware", "-igfxdvmt", "-wex-s0-csb-resync",
-        "-s0ixnogpureset", "-btleadv", "itlwm_he=1", "npci=0x2000",
+        "-s0ixnogpureset", "-s0ixclkpm", "-btleadv", "itlwm_he=1", "npci=0x2000",
         "hcpower=4,2",
     ]
     missing_flags = [flag for flag in required_flags if flag not in boot_args]

@@ -140,7 +140,7 @@ pmset sleepnow
 | Sleep | enters sleep, fan stops |
 | Wake | power button; lid if possible |
 | GPU after wake | Metal still works, no panic, no GT reset |
-| Experimental S0ix | `-s0ixhdapm`, `-s0ixishpm`, `-s0ixl12` in boot-args; no Wi-Fi/audio loss after wake |
+| Experimental S0ix | `-s0ixhdapm`, `-s0ixishpm`, `-s0ixl12`, `-s0ixclkpm` in boot-args; no Wi-Fi/audio loss after wake |
 | Battery | percentage + time remaining (ECEnabler + SMCBatteryManager) |
 | Fan / temps | `SMCDellDDV` loaded; fan RPM in iStat/Mac Fan (`-ddvoff` to compare) |
 | Ambient light | `kextstat | grep SMCLightSensor`; `ioreg -l | grep -i ambient` reports the `ALS0` device |
@@ -150,7 +150,7 @@ pmset sleepnow
 Test one hour first, then overnight. The reference only proved 30 minutes, and
 lid-triggered sleep, multi-hour sleep and sleep with the charger connected are
 still unproven on this model. If a wake path regresses, drop `-s0ixwifipm`
-first, then `-s0ixishpm`, then `-s0ixl12`. If lid wake fails, `LID0._PRW`
+first, then `-s0ixishpm`, then `-s0ixclkpm`, then `-s0ixl12`. If lid wake fails, `LID0._PRW`
 should already arm it; `SSDT-LIDWAKE` is the experimental fallback, and
 `-s0ixecwake` the heavier one.
 

@@ -61,8 +61,8 @@ is Tiger Lake only and does nothing here.
 Sleep is enabled in this build, with the experimental S0ix flags on. Roll back
 in this order:
 
-1. Drop `-s0ixwifipm` (Wi-Fi D3), then `-s0ixishpm` (ISH), then `-s0ixl12`
-   (PCI-PM L1.2). Keep the rest.
+1. Drop `-s0ixwifipm` (Wi-Fi D3), then `-s0ixishpm` (ISH), then
+   `-s0ixclkpm` (CLKREQ#), then `-s0ixl12` (PCI-PM L1.2). Keep the rest.
 2. Disable sleep without touching the EFI:
    `sudo pmset -a disablesleep 1`.
 3. Clear `Kernel > Emulate > Cpuid1Data` and `Cpuid1Mask` to go back to the
