@@ -39,7 +39,7 @@ every choice was ruled on. This page is the decision log.
 | Wi-Fi boot stall | **theirs** | the `tools/wifi-boot` watchdog |
 | SMBIOS | ours | `00-personalize.py` outside the repo |
 | DeviceProperties | merged | ours + their ISH + audio low-power |
-| Build | ours | source build in CI, no fallbacks |
+| Build | ours | source build in CI, no prebuilt kexts |
 | BIOS | copied | `docs/BIOS.md` |
 
 ## Adopted from Reference A
@@ -85,7 +85,7 @@ S0ix residency is 0 %. With it the same machine reports PC10 97–99 % and
   `display13-edp-keep-086` branch: it translates the panel's
   `SUPPORTED_LINK_RATES` table into the legacy codes the donor reads, writes
   `LINK_RATE_SET` before `LINK_BW_SET = 0`, and adds the firmware-trained
-  `-wex-edp-keep` fallback.
+  `-wex-edp-keep` mode.
 - **Not copied:** upstream keeps sleep off by default (`pmset disablesleep 1`)
   because it tested only 30 minutes. This build enables it and turns on the
   experimental S0ix flags instead.
@@ -125,7 +125,7 @@ Reference A replaces the DSDT with Olarila's `MaLd0n.aml` and adds
 ### Audio
 Reference A runs VoodooHDA in `/Library/Extensions`. We keep AppleALC layout
 `143` (the 7430's ALC289 `1028:0B0C` graph) + SimpleHDA in the EFI: native, survives
-updates, no SIP relaxation. VoodooHDA stays the documented fallback.
+updates, no SIP relaxation. VoodooHDA stays documented as the alternate driver.
 
 ### Input
 Reference A has a Synaptics touchpad and uses VoodooRMI. The Latitude 7430
@@ -139,7 +139,7 @@ unapplied.
 
 ### Lid wake
 `LID0._PRW` returns a real GPE (`PPRW()` → `EEAC(0x03,0)`, level 3), so
-macOS arms it. `-s0ixecwake` is the fallback for devices **without**
+macOS arms it. `-s0ixecwake` is the wake mode for devices **without**
 `_PRW`; it also arms battery/AC/thermal EC events and can cause dark wakes.
 Dropped.
 
@@ -152,7 +152,7 @@ Dropped.
 |---|---|
 | Olarila `MaLd0n.aml` | full DSDT replacement, tied to one BIOS |
 | `SSDT-USB-Reset`, `SSDT-XPS-I2C` | covered by this repo's ACPI + `UTBMap` |
-| VoodooHDA | fallback only; not in the EFI |
+| VoodooHDA | alternate only; not in the EFI |
 | VoodooRMI + dwt patch | Synaptics-only |
 | VoodooInput jumpfix | root cause fixed in SMCDellDDV |
 | RehabMan's full `XHCI-unsupported` | the focused `51ed` personality is enough |
@@ -170,7 +170,7 @@ All seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`, `KEXTS`, `MASALAH`,
 
 | Item | Where it landed |
 |---|---|
-| Shared ESP corruption (`FSCK0000.000`), read-only `fsck_msdos -n` and EFI backup | INSTALL, ROLLBACK, TROUBLESHOOTING |
+| Shared ESP corruption (`FSCK0000.000`), read-only `fsck_msdos -n` and EFI backup | INSTALL, TROUBLESHOOTING |
 | Lid event path `EC _Q66 → NEVT → EV3 → BTNV → GFX0.GLID → Notify(LID0)` | TROUBLESHOOTING |
 | `-ddvoff`, `-ddvdbg`, `ddvdelay`, `ddvms`; 60 s first poll, own workloop | DESIGN, TROUBLESHOOTING |
 | `-s0ixdbg` / `-s0ixoff` / `-s0ixgpuprobe` diagnostics | TROUBLESHOOTING |
@@ -183,12 +183,12 @@ All seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`, `KEXTS`, `MASALAH`,
 
 | Item | Correction |
 |---|---|
-| Sleep default | Upstream ships `disablesleep 1`; **this build enables sleep** and documents disabling it as the rollback. |
+| Sleep default | Upstream ships `disablesleep 1`; **this build enables sleep** and documents disabling it. |
 | Experimental flags | Upstream only documents them; **this build enables the non-test S0ix and AirDrop experimental flags**. Test-only flags stay off. |
 | SIP | Upstream `0x0FEF` (very permissive); ours `0x803`, the minimum WEX/AMFIAnchor need. |
 | `-s0ixecwake` | Still absent: `LID0._PRW` is a real GPE. |
 | Wi-Fi flag list | Upstream still lists the full 18-flag set; from 0.7.0-alpha.2 it is the default, so only `-itlawdlnocoexmulti`/`itlwm_he=1`/`-btleadv` change anything. Old flags are read but harmless. |
-| `-wex-edp-keep` | Upstream's black-screen advice named the Tiger Lake-only `-wex-tgl-edp-keep`, which does not apply here. This build adds a Display13 `-wex-edp-keep` as the firmware-trained fallback; the default is the eDP 1.4 optional-rate path. |
+| `-wex-edp-keep` | Upstream's black-screen advice named the Tiger Lake-only `-wex-tgl-edp-keep`, which does not apply here. This build adds a Display13 `-wex-edp-keep` as the firmware-trained mode; the default is the eDP 1.4 optional-rate path. |
 | ACPI | `MaLd0n.aml`, `SSDT-XPS-I2C`, `SSDT-USB-Reset` still not used; this repo's renames do the same job without a whole-DSDT replacement. |
 | Audio / input / USB | AppleALC + SimpleHDA, VoodooI2CHID (ALPS, not Synaptics), generated `UTBMap` stay ours. |
 | Verbose | `-v keepsyms=1 debug=0x100` removed from the shipped `boot-args`; documented as a one-boot diagnostic. |

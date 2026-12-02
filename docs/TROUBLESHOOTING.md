@@ -1,7 +1,7 @@
 # Troubleshooting
 
 Symptoms, likely causes and the smallest fix. Start at the
-[README](../README.md); full recovery steps are in [ROLLBACK](ROLLBACK.md).
+[README](../README.md).
 
 ## Build failures
 
@@ -58,7 +58,7 @@ on purpose.
 ### `error: missing required kexts: ...`
 
 `04-make-efi.py` did not find a kext in `out/kexts/` or `src/kexts/` and
-stops. There are no release fallbacks: fix `03-build-kexts.py` and rebuild. On
+stops. Fix `03-build-kexts.py` and rebuild. On
 Linux this is expected for the kexts that only compile on macOS.
 
 ## Boot and ACPI
@@ -137,10 +137,9 @@ once with `-ddvoff` to confirm the sensor kext is the cause.
 ### Black screen during boot
 
 This is Alder Lake, so the Tiger Lake-only `-wex-tgl-edp-keep` does not apply. Check
-that `-igfxdvmt` and the `framebuffer-stolenmem` property are present, then
-try the previous WEX release (0.8.6 / 0.8.5). If the screen is dark only after
-wake, see the sleep section. Boot verbose (add `-v keepsyms=1 debug=0x100`)
-for one cycle to see where it stops.
+that `-igfxdvmt` and the `framebuffer-stolenmem` property are present. If the
+screen is dark only after wake, see the sleep section. Boot verbose (add
+`-v keepsyms=1 debug=0x100`) for one cycle to see where it stops.
 
 ### Internal panel goes black when macOS takes over
 
@@ -163,14 +162,13 @@ ioreg -l | grep -E 'WEXEDPRate|WEXEDPFirmwareLink|WEXEDPLink'
 codes (`0x0A` is 2.7 Gbps). `WEXEDPFirmwareLink` records what the firmware left
 and what the donor is shown.
 
-If the panel is still dark, add `-wex-edp-keep` for one boot and set OpenCore
-`UEFI > Output > Resolution` to `Max`. That is the firmware-trained path: WEX
-keeps the link the firmware already trained, caps the donor's view to the
-firmware's rate and depth, and lets the donor do only a partial modeset. Check
-`WEXEDPKeepReady` and `WEXEDPKeep`; `WEXEDPKeep` records the reason when a link
-is not kept. For display sleep, `-wex-edp-blank` keeps the panel powered and
-stops only scanout; without it, leave display sleep off. Do **not** use
-`-wex-tgl-edp-keep`; it is Tiger Lake only.
+The firmware-trained mode is `-wex-edp-keep`, with OpenCore
+`UEFI > Output > Resolution` set to `Max`: WEX keeps the link the firmware
+already trained, caps the donor's view to the firmware's rate and depth, and
+lets the donor do only a partial modeset. Check `WEXEDPKeepReady` and
+`WEXEDPKeep`; `WEXEDPKeep` records the reason when a link is not kept. For
+display sleep, `-wex-edp-blank` keeps the panel powered and stops only
+scanout. Do **not** use `-wex-tgl-edp-keep`; it is Tiger Lake only.
 
 ### No Metal acceleration
 
@@ -189,10 +187,9 @@ and USB-C DP reconnection can freeze.
 
 macOS 26 has no `AppleHDA.kext`; `SimpleHDA.kext` must load **after**
 AppleALC (`Lilu → AppleALC → SimpleHDA`). Check
-`Kernel > Quirks > DisableLinkeditJettison = true`. Then try `alcid=13`, then
-`93`, before changing the layout.
+`Kernel > Quirks > DisableLinkeditJettison = true`.
 
-### Fall back to VoodooHDA
+### Alternate audio driver (VoodooHDA)
 
 Disable `AppleALC.kext` and `SimpleHDA.kext`, install VoodooHDA 3.6.x in
 `/Library/Extensions`, `sudo kmutil install --update-all`, approve it in
@@ -314,16 +311,3 @@ The shipped `boot-args` is quiet. Add these for one boot only, then remove them.
 The AirDrop test-only flags (`-itlawdlstatest`, `itlsim*`) are not enabled in
 this build: upstream warns they can restart the firmware and `itlsimslotskip`
 is "never for daily use".
-
-## Quick rollback
-
-Before changing the EFI:
-
-```sh
-cp -R /Volumes/ESP/EFI /Volumes/BACKUP/EFI-$(date +%F)
-```
-
-Keep the USB installer. To undo a change, boot the installer, mount the
-internal ESP, and restore the backup `EFI/` or `config.plist`. Full per-subsystem
-steps (graphics, Wi-Fi, sleep, audio, input, USB, ACPI) are in
-[ROLLBACK](ROLLBACK.md).

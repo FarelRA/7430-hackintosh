@@ -57,7 +57,7 @@ ioreg -l | grep -E 'WEXEDPRate|WEXEDPFirmwareLink|WEXEDPLink|WEXEDPKeep'
 | eDP optional rate | `WEXEDPRate` lists the `0x010` table, selects the panel's rate and shows `0x0A` (2.7 Gbps); `LINK_BW_SET` stays 0 |
 | Firmware link record | `WEXEDPFirmwareLink` shows the firmware's rate/depth and what the donor is shown |
 | Training corrections | `WEXEDPLink` records the interval/ASSR/TPS4 reads, the D0 + 8b/10b writes and the joined pattern writes |
-| Firmware-trained fallback | with `-wex-edp-keep`, `WEXEDPKeepReady = Yes` and `WEXEDPKeep` reports the link kept (reasons 0) |
+| Firmware-trained mode | with `-wex-edp-keep`, `WEXEDPKeepReady = Yes` and `WEXEDPKeep` reports the link kept (reasons 0) |
 | Brightness | slider + F1/F2 (PNLF + BrightnessKeys) |
 | Display sleep/wake | `pmset displaysleepnow` then keypress; with `-wex-edp-blank` the panel stays powered and only scanout stops |
 | HDMI / USB-C DP | external display, hotplug |
@@ -98,7 +98,7 @@ sudo log show --last boot | grep -iE 'AppleALC|SimpleHDA'
 | Headphone jack | auto-switch, no hiss |
 | Internal mic | input level moves in Sound settings |
 | Headset mic | combo jack mic works |
-| Layout | `alcid=143` (fallback tries `13`, `93`) |
+| Layout | `alcid=143` |
 
 ## Wireless
 
@@ -149,10 +149,8 @@ pmset sleepnow
 
 Test one hour first, then overnight. The reference only proved 30 minutes, and
 lid-triggered sleep, multi-hour sleep and sleep with the charger connected are
-still unproven on this model. If a wake path regresses, drop `-s0ixwifipm`
-first, then `-s0ixishpm`, then `-s0ixclkpm`, then `-s0ixl12`. If lid wake fails, `LID0._PRW`
-should already arm it; `SSDT-LIDWAKE` is the experimental fallback, and
-`-s0ixecwake` the heavier one.
+still unproven on this model. `LID0._PRW` arms lid wake; `SSDT-LIDWAKE` is the
+experimental table, and `-s0ixecwake` the heavier mode.
 
 ## USB / storage / camera
 

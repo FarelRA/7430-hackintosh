@@ -156,7 +156,7 @@ def sha256(path: Path) -> str:
 
 def find_kext(bundle: str) -> Path | None:
     # Only source-built kexts and the static codeless ones in src/kexts/.
-    # No release fallbacks: 03-build-kexts.py must produce everything.
+    # Every kext comes from 03-build-kexts.py.
     for candidate in (ROOT / "out" / "kexts" / bundle, ROOT / "src" / "kexts" / bundle):
         if candidate.is_dir():
             return candidate

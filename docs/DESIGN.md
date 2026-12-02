@@ -52,7 +52,7 @@ maintained upstream projects instead of forking one:
 | Touch tools | [xe-toque](https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe) | touchscreen gestures |
 
 Every kext is compiled from the tip of its upstream default branch, pinned by
-commit in `deps/sources.lock`. There are no release fallbacks. Only OpenCore
+commit in `deps/sources.lock`. No prebuilt kexts: only OpenCore
 and the WhateverXe-Graphics package are downloaded binaries. The
 [COMPARISON](COMPARISON.md) page records the file-by-file cross-check against
 the two published 7430 EFIs.
@@ -147,8 +147,8 @@ output 0: 0x14 -> 0x02, 0x21 -> 0x03  (speaker + headphone)
 
 macOS 26 removed `AppleHDA.kext`, so the stack is `Lilu → AppleALC →
 SimpleHDA`; AppleALC alone is silent. `DisableLinkeditJettison` is true.
-VoodooHDA in `/Library/Extensions` is the documented fallback, not part of the
-EFI. See [TROUBLESHOOTING](TROUBLESHOOTING.md) for the `alcid` fallback order.
+VoodooHDA in `/Library/Extensions` is the alternate driver, not part of the
+EFI.
 
 ## USB
 
@@ -243,7 +243,7 @@ donor do only a partial modeset. It requires `UEFI > Output > Resolution = Max`
 so the firmware link is the native timing. `-wex-edp-blank` is the matching
 display-sleep mode: the panel stays powered and the link keeps running, and
 only scanout stops. The default build uses the optional-rate path; the keep
-path is the fallback for a panel that will not retrain.
+path is the firmware-trained mode for a panel that will not retrain.
 
 ## Sleep (S0ix / Deep Idle)
 
@@ -263,7 +263,7 @@ panel's optional-rate handling exist. Stock 0.8.7 has neither. With
 being reset.
 
 Lid wake uses `LID0._PRW`, which returns a real GPE (`PPRW()` →
-`EEAC(0x03,0)`, level 3). `-s0ixecwake` is the fallback for laptops without
+`EEAC(0x03,0)`, level 3). `-s0ixecwake` is the wake mode for laptops without
 `_PRW`; it also arms battery/AC/thermal EC events and can cause dark wakes,
 so it is **not** set.
 
@@ -378,12 +378,12 @@ alcid=143
 | `-itlawdlnocoexmulti` | AirDrop shares the radio channel by default; this restores ~345 Mbps down |
 | `itlwm_he=1` | Wi-Fi 6 on ForbiddenItlwm |
 | `hcpower=4,2` | IntelHybridCores: P/E mode 4 on battery, 2 on charger |
-| `alcid=143` | the custom ALC289 layout (fallback 13, then 93) |
+| `alcid=143` | the custom ALC289 layout |
 
 The eDP optional-rate path is the default and needs no argument. `-wex-edp-keep`
-is a one-boot fallback for a panel that will not retrain; it needs
+is a one-boot mode for a panel that will not retrain; it needs
 `UEFI > Output > Resolution = Max`. `-wex-edp-blank` keeps display sleep from
-tearing the link down. Neither fallback is in the shipped string.
+tearing the link down. Neither is in the shipped string.
 
 Every feature flag that applies to this model and does not remove another
 feature is enabled. Test, debug and logging flags are left out, as are options
@@ -392,8 +392,7 @@ that only trade one feature away for another; those are listed in
 
 Sleep is **enabled**: the config no longer ships a disabled-sleep default, and
 the post-install step sets `disablesleep 0`. All applicable non-test
-experimental S0ix features are on; if a wake path regresses, drop
-`-s0ixwifipm` first, then `-s0ixishpm`, then `-s0ixclkpm`, then `-s0ixl12`.
+experimental S0ix features are on.
 
 The verbose debug trio (`-v keepsyms=1 debug=0x100`) is **not** in the shipped
 `boot-args`; booting is quiet now. Add it back for one boot when collecting a

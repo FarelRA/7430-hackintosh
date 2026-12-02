@@ -58,7 +58,7 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
 
 - **Graphics:** WhateverXe + WhateverXe-Graphics for Iris Xe `46A8`; the WEX
   eDP patch trains the internal panel at its eDP 1.4 optional rate, with
-  `-wex-edp-keep` as the firmware-trained fallback.
+  `-wex-edp-keep` as the firmware-trained mode.
 - **ACPI:** SSDT pack from the 7430 DSDT, including `SSDT-7430-I2C`
   for the dual I2C-HID touch devices and `SSDT-DEEPIDLE` for S0ix.
 - **Audio:** custom AppleALC ALC289 layout `143` + SimpleHDA (Tahoe has no
@@ -74,8 +74,8 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
   over `SSDT-ALS0`, IntelHybridCores `hcpower=4,2`.
 
 Every kext is built from the tip of its upstream default branch, pinned by
-commit in [`deps/sources.lock`](deps/sources.lock). There are no release
-fallbacks: only OpenCore and WhateverXe-Graphics are downloaded binaries.
+commit in [`deps/sources.lock`](deps/sources.lock). No prebuilt kexts:
+only OpenCore and WhateverXe-Graphics are downloaded binaries.
 
 ## Requirements
 
@@ -153,7 +153,7 @@ config/         OpenCore config template
 scripts/        00-personalize .. 05-verify, plus utbmap.py
 deps/           pinned commits, release manifest and hashes
 tools/          probe-usb.py + Wi-Fi boot watchdog (POSIX sh)
-docs/           install, testing, troubleshooting, rollback, BIOS, design, comparison
+docs/           install, testing, troubleshooting, BIOS, design, comparison
 local/          your DSDT dump + smbios.env (gitignored; only README is tracked)
 ```
 
@@ -168,7 +168,6 @@ machine's own inputs (DSDT dump, SMBIOS values); only its README is tracked.
 | [docs/BIOS.md](docs/BIOS.md) | required firmware settings |
 | [docs/TESTING.md](docs/TESTING.md) | status table and per-subsystem checks |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | build and runtime symptoms |
-| [docs/ROLLBACK.md](docs/ROLLBACK.md) | recovery for graphics, sleep, ACPI and devices |
 | [docs/DESIGN.md](docs/DESIGN.md) | why this stack, ACPI, audio, USB, sleep, configuration |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | cross-check against the two published 7430 EFIs |
 

@@ -81,7 +81,7 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `USBToolBox.kext` | USBToolBox/kext | + generated `UTBMap` |
 | `xe-toque.app` | JulioNectar/XPS13Plus | touchscreen gestures (userspace) |
 
-There is **no release fallback**. `04-make-efi.py` only looks in `out/kexts/`
+`04-make-efi.py` only looks in `out/kexts/`
 and `src/kexts/`; if a kext is missing, the build failed. Only OpenCore and
 the WhateverXe-Graphics package are release binaries.
 
@@ -145,8 +145,6 @@ warning into a failure. The CI step accepts 2 explicitly.
    kernel panic with dead keyboard and trackpad. Do not run a repairing
    `fsck` on it while Linux and macOS both depend on it.
 
-Keep the installer USB and a second known-good EFI; see [ROLLBACK](ROLLBACK.md).
-
 ## 6. Post-install
 
 ### Graphics payloads
@@ -184,8 +182,7 @@ so AppleALC can drive layout `143`. Load order is `Lilu → AppleALC →
 SimpleHDA`, and `Kernel > Quirks > DisableLinkeditJettison` must be `true`
 (it already is).
 
-If layout 143 is silent, try `alcid=13`, then `93`, before changing a kext.
-VoodooHDA 3.6.x in `/Library/Extensions` is the proven fallback: disable
+VoodooHDA 3.6.x in `/Library/Extensions` is the alternate driver: disable
 `AppleALC.kext` and `SimpleHDA.kext`, install VoodooHDA, run
 `sudo kmutil install --update-all`, approve it in Privacy & Security, reboot.
 
@@ -224,8 +221,7 @@ sudo pmset -a hibernatemode 0 standby 0 powernap 0 tcpkeepalive 0
 
 The experimental S0ix flags (`-s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm
 -s0ixpwrbtnwake -s0ixrefclk`) are already in `boot-args`. Test one hour, then
-overnight, before trusting it. If a wake path regresses, drop `-s0ixwifipm`
-first, then `-s0ixishpm`, then `-s0ixclkpm`, then `-s0ixl12`. To turn sleep off temporarily:
+overnight, before trusting it. To turn sleep off temporarily:
 
 ```sh
 sudo pmset -a disablesleep 1
