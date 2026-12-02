@@ -256,6 +256,12 @@ Sleep is Deep Idle, not S3. Three things are required and all are in the EFI:
    stays at PC6 and S0ix residency is 0 %. With it the reference machine
    reports PC10 at 97–99 % and ~0.9 W asleep.
 
+Keyboard and trackpad wake need `DeepIdleInputWake.kext` (v1.0.0, a Lilu
+plugin from S0ixStandby): it reopens the 8042 keyboard and the VoodooI2C
+trackpad line across the Deep Idle halt and masks the trackpad again on the
+way out. It loads after Lilu, VoodooPS2Controller and VoodooI2C and needs no
+boot argument.
+
 `WhateverXe.kext` is built from 0.8.7 plus brandonedley's csb-resync patch and
 `src/patches/whateverxe-edp.patch`, so `-wex-s0-csb-resync` and the internal
 panel's optional-rate handling exist. Stock 0.8.7 has neither. With

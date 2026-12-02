@@ -68,6 +68,8 @@ KEXTS = [
     ("BlueToolFixup.kext", "21.0.0", ""),
     ("BrightnessKeys.kext", "", ""),
     ("S0ixStandby.kext", "", ""),
+    # Keyboard/trackpad wake from Deep Idle; needs Lilu, VoodooPS2 and VoodooI2C.
+    ("DeepIdleInputWake.kext", "", ""),
 ]
 
 # Plugins that live inside a parent kext. Added only when present.

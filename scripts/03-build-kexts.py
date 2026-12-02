@@ -439,6 +439,17 @@ def build_s0ixstandby(jobs: int) -> None:
                     dest, symlinks=True)
 
 
+def build_deepidleinputwake(jobs: int) -> None:
+    print("=== DeepIdleInputWake ===")
+    src = DEPS / "S0ixStandby" / "DeepIdleInputWake"
+    run(["make", "-C", str(src), f"SDK={DEPS / 'MacKernelSDK'}",
+         f"LILU={DEPS / 'Lilu'}", "-j", str(jobs)])
+    dest = OUT / "DeepIdleInputWake.kext"
+    shutil.rmtree(dest, ignore_errors=True)
+    shutil.copytree(src / "build" / "Release" / "DeepIdleInputWake.kext",
+                    dest, symlinks=True)
+
+
 def build_xe_toque() -> None:
     print("=== xe-toque ===")
     tools = DEPS / "Hackintosh-XPS13Plus-IrisXe-Tahoe" / "tools"
@@ -476,6 +487,7 @@ STEPS = [
     ("AMFIAnchor", build_amfianchor),
     ("WhateverXe", build_whateverxe),
     ("S0ixStandby", build_s0ixstandby),
+    ("DeepIdleInputWake", build_deepidleinputwake),
     ("xe-toque", build_xe_toque),
 ]
 
@@ -484,7 +496,8 @@ def clean() -> None:
     for path in (OUT, DD, ROOT / "out" / "lilu-dev", ROOT / "out" / "fi-build",
                  ROOT / "out" / "fi-tree", ROOT / "out" / "hybrid-deps",
                  ROOT / "out" / "hybrid-build", ROOT / "out" / "ddv-deps",
-                 ROOT / "out" / "smcdellddv", ROOT / "out" / "wex-build"):
+                 ROOT / "out" / "smcdellddv", ROOT / "out" / "wex-build",
+                 DEPS / "S0ixStandby" / "DeepIdleInputWake" / "build"):
         shutil.rmtree(path, ignore_errors=True)
 
 

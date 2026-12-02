@@ -173,6 +173,7 @@ All seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`, `KEXTS`, `MASALAH`,
 | Shared ESP corruption (`FSCK0000.000`), read-only `fsck_msdos -n` and EFI backup | INSTALL, TROUBLESHOOTING |
 | Lid event path `EC _Q66 → NEVT → EV3 → BTNV → GFX0.GLID → Notify(LID0)` | TROUBLESHOOTING |
 | `-ddvoff`, `-ddvdbg`, `ddvdelay`, `ddvms`; 60 s first poll, own workloop | DESIGN, TROUBLESHOOTING |
+| `DeepIdleInputWake` keyboard/trackpad Deep Idle wake | DESIGN, TESTING |
 | `-s0ixdbg` / `-s0ixoff` / `-s0ixgpuprobe` diagnostics | TROUBLESHOOTING |
 | `-ps2noshutfix` and `ShutFix FW CommandByte` diagnosis | TROUBLESHOOTING |
 | `-itllog` warning (SSIDs/MACs in the log) | TROUBLESHOOTING |

@@ -139,6 +139,7 @@ pmset sleepnow
 | Package C-state | PC10 > 90 % at idle (`s0ix-status.sh`) |
 | Sleep | enters sleep, fan stops |
 | Wake | power button; lid if possible |
+| Input wake | keyboard and trackpad wake the machine from Deep Idle (`DeepIdleInputWake` loaded) |
 | GPU after wake | Metal still works, no panic, no GT reset |
 | Experimental S0ix | `-s0ixhdapm`, `-s0ixishpm`, `-s0ixl12`, `-s0ixclkpm` in boot-args; no Wi-Fi/audio loss after wake |
 | Battery | percentage + time remaining (ECEnabler + SMCBatteryManager) |

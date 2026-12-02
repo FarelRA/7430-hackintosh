@@ -69,7 +69,8 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
 - **USB:** generated `UTBMap.kext` plus `XHCI-unsupported.kext` for the
   Alder Lake-P PCH `8086:51ed`.
 - **Sleep:** enabled by default; S0ixStandby + Ice Lake CPUID spoof + WEX
-  csb-resync patch, experimental S0ix flags on, lid wake from `LID0._PRW`.
+  csb-resync patch, experimental S0ix flags on, lid wake from `LID0._PRW`,
+  keyboard/trackpad wake via `DeepIdleInputWake`.
 - **Sensors / scheduling:** SMCDellDDV fan and temperatures, SMCLightSensor
   over `SSDT-ALS0`, IntelHybridCores `hcpower=4,2`.
 

@@ -30,6 +30,9 @@ license and copyright.
 ## Notes
 
 - `SSDT-DEEPIDLE.dsl` is from S0ixStandby (BSD-3-Clause).
+- `DeepIdleInputWake.kext` is agostino64's Lilu plugin from S0ixStandby
+  (BSD-3-Clause), based on rodgod-rr's Dell G15 keyboard-wake work
+  (WhateverXe #80).
 - `SSDT-PLUG-ALT.dsl` is OpenCorePkg's Alder Lake sample (BSD-3-Clause).
 - `SSDT-AWAC.dsl` is derived from OpenCorePkg's `SSDT-AWAC-DISABLE.dsl`.
 - `SSDT-PNLF.dsl`, `SSDT-EC-USBX.dsl` are derived from Aniket601's
