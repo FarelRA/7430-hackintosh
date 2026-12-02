@@ -201,6 +201,50 @@ Re-check on another unit with `tools/probe-usb.py`; `05-verify.py` rejects an
 oversized map, duplicate ports, a wrong `port-count`, a missing `XHCI`
 personality, or internal ports not marked `255`.
 
+## Graphics (Iris Xe)
+
+`WhateverXe.kext` is built from 0.8.6 plus `src/patches/whateverxe-csb-resync.patch`
+and `src/patches/whateverxe-edp.patch`. The first makes `-wex-s0-csb-resync`
+real; the second adds the internal panel's eDP link handling. The signed
+WhateverXe-Graphics package provides `AppleIntelTGLGraphics.kext`,
+`AppleIntelTGLGraphicsFramebuffer.kext` and `AppleIntelTGLCompat.kext`; it is
+installed inside macOS, not in the EFI.
+
+The 7430's internal eDP panel (a Sharp `LQ140M1` on this unit) is an eDP 1.4
+**optional-link-rate** sink:
+`DPCD 0x001` (`MAX_LINK_RATE`) is `0`, and the real rates are the little-endian
+entries in `SUPPORTED_LINK_RATES` at `0x010` (1.62, 2.16, 2.43 and 2.70 Gbps).
+The source selects one by writing `LINK_RATE_SET` (`0x115`) and keeping
+`LINK_BW_SET` (`0x100`) at `0`; the firmware, the GOP and Linux i915 all do
+this. Apple's framebuffer only knows the legacy `MAX_LINK_RATE` /
+`LINK_BW_SET` codes, reads `0x100 = 0`, computes bit rate 0 and fails phase 1.
+
+`whateverxe-edp.patch` restores the missing interpretation at the AUX boundary,
+only for the internal panel's DDI:
+
+- reads of `0x001`, the extended `0x2201` and `0x100` return the legacy code of
+  the panel's own rate (derived from the `0x010` table, not hard-coded);
+- a donor write of `LINK_BW_SET` becomes `LINK_RATE_SET = <index>` followed by
+  `LINK_BW_SET = 0`, preserving the lane count written alongside it;
+- the Linux/GOP training details are applied as well: the training interval's
+  bit 7 is not a delay, ASSR/TPS4 are presented as the firmware presents them,
+  the receiver is set to D0 and 8b/10b before the link configuration, and
+  `TRAINING_PATTERN_SET` is sent with `TRAINING_LANEx_SET` after the DDI buffer
+  leaves idle.
+
+External DP and HDMI keep their native codes; the translation is gated on the
+VBT panel DDI.
+
+The firmware-trained path is available as `-wex-edp-keep`. When the firmware's
+pipe already runs the requested image over a live eDP SST link, WEX caps the
+donor's view of the panel to the firmware's rate and depth (HBR / 8 bpc when
+unknown), reports "no register update" from `hwRegsNeedUpdate`, and lets the
+donor do only a partial modeset. It requires `UEFI > Output > Resolution = Max`
+so the firmware link is the native timing. `-wex-edp-blank` is the matching
+display-sleep mode: the panel stays powered and the link keeps running, and
+only scanout stops. The default build uses the optional-rate path; the keep
+path is the fallback for a panel that will not retrain.
+
 ## Sleep (S0ix / Deep Idle)
 
 Sleep is Deep Idle, not S3. Three things are required and all are in the EFI:
@@ -212,8 +256,9 @@ Sleep is Deep Idle, not S3. Three things are required and all are in the EFI:
    stays at PC6 and S0ix residency is 0 %. With it the reference machine
    reports PC10 at 97–99 % and ~0.9 W asleep.
 
-`WhateverXe.kext` is built from 0.8.6 plus brandonedley's csb-resync patch,
-so `-wex-s0-csb-resync` exists. Stock 0.8.6 has no such boot-arg. With
+`WhateverXe.kext` is built from 0.8.6 plus brandonedley's csb-resync patch and
+`src/patches/whateverxe-edp.patch`, so `-wex-s0-csb-resync` and the internal
+panel's optional-rate handling exist. Stock 0.8.6 has neither. With
 `-s0ixnogpureset` the GPU keeps its retained CSB state across wake instead of
 being reset.
 
@@ -333,6 +378,11 @@ alcid=143
 | `itlwm_he=1` | Wi-Fi 6 on ForbiddenItlwm |
 | `hcpower=4,2` | IntelHybridCores: P/E mode 4 on battery, 2 on charger |
 | `alcid=143` | the custom ALC289 layout (fallback 13, then 93) |
+
+The eDP optional-rate path is the default and needs no argument. `-wex-edp-keep`
+is a one-boot fallback for a panel that will not retrain; it needs
+`UEFI > Output > Resolution = Max`. `-wex-edp-blank` keeps display sleep from
+tearing the link down. Neither fallback is in the shipped string.
 
 Every feature flag that applies to this model and does not remove another
 feature is enabled. Test, debug and logging flags are left out, as are options

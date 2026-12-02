@@ -79,7 +79,12 @@ S0ix residency is 0 %. With it the same machine reports PC10 97–99 % and
 - `-s0ixnogpureset`, `npci=0x2000`.
 - **WhateverXe 0.8.6 has no `-wex-s0-csb-resync`.** This build uses 0.8.6 +
   `src/patches/whateverxe-csb-resync.patch` (brandonedley, WEX #203) and assert
-  the string is in the binary.
+  that the string is in the binary.
+- **WhateverXe 0.8.6 has no eDP 1.4 optional-rate handling.** This build adds
+  `src/patches/whateverxe-edp.patch`: it translates the panel's
+  `SUPPORTED_LINK_RATES` table into the legacy codes the donor reads, writes
+  `LINK_RATE_SET` before `LINK_BW_SET = 0`, and adds the firmware-trained
+  `-wex-edp-keep` fallback.
 - **Not copied:** upstream keeps sleep off by default (`pmset disablesleep 1`)
   because it tested only 30 minutes. This build enables it and turns on the
   experimental S0ix flags instead.
@@ -182,7 +187,7 @@ All seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`, `KEXTS`, `MASALAH`,
 | SIP | Upstream `0x0FEF` (very permissive); ours `0x803`, the minimum WEX/AMFIAnchor need. |
 | `-s0ixecwake` | Still absent: `LID0._PRW` is a real GPE. |
 | Wi-Fi flag list | Upstream still lists the full 18-flag set; from 0.7.0-alpha.2 it is the default, so only `-itlawdlnocoexmulti`/`itlwm_he=1`/`-btleadv` change anything. Old flags are read but harmless. |
-| `-wex-edp-keep` | Removed from the black-screen advice: the real flag is `-wex-tgl-edp-keep`, and it is Tiger Lake only. This is Alder Lake. |
+| `-wex-edp-keep` | Upstream's black-screen advice named the Tiger Lake-only `-wex-tgl-edp-keep`, which does not apply here. This build adds a Display13 `-wex-edp-keep` as the firmware-trained fallback; the default is the eDP 1.4 optional-rate path. |
 | ACPI | `MaLd0n.aml`, `SSDT-XPS-I2C`, `SSDT-USB-Reset` still not used; this repo's renames do the same job without a whole-DSDT replacement. |
 | Audio / input / USB | AppleALC + SimpleHDA, VoodooI2CHID (ALPS, not Synaptics), generated `UTBMap` stay ours. |
 | Verbose | `-v keepsyms=1 debug=0x100` removed from the shipped `boot-args`; documented as a one-boot diagnostic. |

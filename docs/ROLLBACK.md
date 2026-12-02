@@ -39,9 +39,13 @@ Then boot with the fallback: disable `WhateverXe.kext` and
 `AMFIAnchor*.kext` in `Kernel > Add` (`Enabled = false`). macOS falls back to
 the basic framebuffer; you can still install a different WEX/Graphics pair.
 
-If the screen goes dark during boot, check `-igfxdvmt` and the
-`framebuffer-stolenmem` property first, then try the previous WEX release
-(0.8.5 / 0.8.3). `-wex-tgl-edp-keep` is Tiger Lake only and does nothing here.
+If the internal panel goes dark after the boot logo, that is the eDP 1.4
+optional-rate case, not a Graphics-package failure. Check `WEXEDPRate` and
+`WEXEDPFirmwareLink`; the shipped WEX patch should train the panel at its own
+rate. If it does not, add `-wex-edp-keep` and set
+`UEFI > Output > Resolution = Max` to keep the firmware-trained link instead.
+Remove the boot-arg to return to the optional-rate path. `-wex-tgl-edp-keep`
+is Tiger Lake only and does nothing here.
 
 ## Wi-Fi regression
 

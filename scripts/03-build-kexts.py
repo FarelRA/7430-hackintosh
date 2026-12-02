@@ -409,6 +409,11 @@ def build_whateverxe() -> None:
         run(["git", "-C", str(wex), "apply", "--whitespace=nowarn",
              str(ROOT / "src" / "patches" / "whateverxe-csb-resync.patch")],
             err="WhateverXe csb-resync patch does not apply")
+    if "wex-edp-keep" not in source.read_text():
+        print("  applying WhateverXe eDP patch")
+        run(["git", "-C", str(wex), "apply", "--whitespace=nowarn",
+             str(ROOT / "src" / "patches" / "whateverxe-edp.patch")],
+            err="WhateverXe eDP patch does not apply")
     print("=== WhateverXe (patched) ===")
     run([sys.executable, str(wex / "tools" / "build.py"), "--release",
          "--sdk", str(DEPS / "MacKernelSDK"), "--lilu", str(LILU_DEV),
@@ -417,8 +422,11 @@ def build_whateverxe() -> None:
     shutil.rmtree(dest, ignore_errors=True)
     shutil.copytree(ROOT / "out" / "wex-build" / "WhateverXe.kext", dest, symlinks=True)
     binary = dest / "Contents" / "MacOS" / "WhateverXe"
-    if b"wex-s0-csb-resync" not in binary.read_bytes():
+    image = binary.read_bytes()
+    if b"wex-s0-csb-resync" not in image:
         die("built WhateverXe has no -wex-s0-csb-resync")
+    if b"wex-edp-keep" not in image:
+        die("built WhateverXe has no -wex-edp-keep")
 
 
 def build_s0ixstandby(jobs: int) -> None:

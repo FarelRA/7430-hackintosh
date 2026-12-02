@@ -23,19 +23,20 @@ done
 
 ### A source patch does not apply
 
-`03-build-kexts.py` applies three patches with `git apply` and aborts if they no
+`03-build-kexts.py` applies four patches with `git apply` and aborts if they no
 longer match:
 
 | Patch | Target |
 |---|---|
 | `src/patches/voodoops2-shutfix.patch` | `vendor/VoodooPS2` |
 | `src/patches/whateverxe-csb-resync.patch` | `vendor/WhateverXe` |
+| `src/patches/whateverxe-edp.patch` | `vendor/WhateverXe` |
 | VoodooGPIO TigerLake-LP `start()` (inline `python3`) | `vendor/VoodooI2C/Dependencies/VoodooGPIO` |
 
 A fresh `./scripts/01-fetch-deps.py --pinned` resets the trees to the pinned commits. If
 the upstream tip moved, re-read the patch against the new source; do not drop
 the fix silently. The WhateverXe build also asserts that
-`-wex-s0-csb-resync` is present in the built binary.
+`-wex-s0-csb-resync` and `-wex-edp-keep` are present in the built binary.
 
 ### `xcodebuild not found` / `xcrun not found`
 
@@ -140,6 +141,36 @@ that `-igfxdvmt` and the `framebuffer-stolenmem` property are present, then
 try the previous WEX release (0.8.5 / 0.8.3). If the screen is dark only after
 wake, see the sleep section. Boot verbose (add `-v keepsyms=1 debug=0x100`)
 for one cycle to see where it stops.
+
+### Internal panel goes black when macOS takes over
+
+The boot logo is visible, then the panel goes dark as the framebuffer driver
+starts. This is the eDP 1.4 optional-link-rate case: the panel reports
+`DPCD 0x001 = 0` (`MAX_LINK_RATE` unset) and lists its real rates in the
+`SUPPORTED_LINK_RATES` table at `0x010`. The donor reads `LINK_BW_SET = 0`,
+computes bit rate 0 and fails phase 1 with `Invalid bit rate 0x0`.
+
+The shipped WEX patch translates the table into the legacy `MAX_LINK_RATE` /
+`LINK_BW_SET` codes the donor understands, writes `LINK_RATE_SET` (`0x115`)
+before `LINK_BW_SET = 0`, and applies the Linux/GOP training order
+(`src/patches/whateverxe-edp.patch`). Check it from macOS:
+
+```sh
+ioreg -l | grep -E 'WEXEDPRate|WEXEDPFirmwareLink|WEXEDPLink'
+```
+
+`WEXEDPRate` shows the parsed table, the selected index and the translated
+codes (`0x0A` is 2.7 Gbps). `WEXEDPFirmwareLink` records what the firmware left
+and what the donor is shown.
+
+If the panel is still dark, add `-wex-edp-keep` for one boot and set OpenCore
+`UEFI > Output > Resolution` to `Max`. That is the firmware-trained path: WEX
+keeps the link the firmware already trained, caps the donor's view to the
+firmware's rate and depth, and lets the donor do only a partial modeset. Check
+`WEXEDPKeepReady` and `WEXEDPKeep`; `WEXEDPKeep` records the reason when a link
+is not kept. For display sleep, `-wex-edp-blank` keeps the panel powered and
+stops only scanout; without it, leave display sleep off. Do **not** use
+`-wex-tgl-edp-keep`; it is Tiger Lake only.
 
 ### No Metal acceleration
 
@@ -274,6 +305,8 @@ The shipped `boot-args` is quiet. Add these for one boot only, then remove them.
 | `-ddvoff` / `-ddvdbg` | disable SMCDellDDV / enable its log |
 | `ddvdelay=<s>` / `ddvms=<ms>` | change its startup delay (0–600 s) or poll interval |
 | `-ps2noshutfix` | disable the VoodooPS2 restart fix |
+| `-wex-edp-keep` | keep the firmware-trained panel link instead of retraining (needs `Resolution = Max`) |
+| `-wex-edp-blank` | display sleep without a link teardown |
 | `-itlawdloff` | turn AirDrop off, keep normal Wi-Fi |
 | `-itlawdlnodefaults` | drop the tested AirDrop defaults (old behaviour) |
 | `-itllog` | publish the Wi-Fi log in ioreg; it can hold SSIDs/MACs, so check before sharing |

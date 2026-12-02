@@ -76,7 +76,7 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `IntelHybridCores.kext` | rodgod-rr/IntelHybridCores | P/E scheduler |
 | `SMCDellDDV.kext` | `src/kexts/SMCDellDDV-src` | Dell WMI fan/temperature |
 | `AMFIAnchor.kext` + injector | b00t0x/AMFIAnchor | injector is codeless |
-| `WhateverXe.kext` | b00t0x/WhateverXe + `src/patches/whateverxe-csb-resync.patch` | makes `-wex-s0-csb-resync` real |
+| `WhateverXe.kext` | b00t0x/WhateverXe + `src/patches/whateverxe-csb-resync.patch` + `src/patches/whateverxe-edp.patch` | makes `-wex-s0-csb-resync` and the eDP link handling real |
 | `S0ixStandby.kext` | labrouss/S0ixStandby | Deep Idle sleep |
 | `USBToolBox.kext` | USBToolBox/kext | + generated `UTBMap` |
 | `xe-toque.app` | JulioNectar/XPS13Plus | touchscreen gestures (userspace) |

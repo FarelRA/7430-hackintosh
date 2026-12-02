@@ -46,6 +46,7 @@ log show --last boot --predicate 'process == "kernel"' | grep -iE 'ACPI|Voodoo|W
 ```sh
 system_profiler SPDisplaysDataType
 ioreg -lw0 | grep -i 'WhateverXe\|IOAccelerator'
+ioreg -l | grep -E 'WEXEDPRate|WEXEDPFirmwareLink|WEXEDPLink|WEXEDPKeep'
 ```
 
 | Check | Expected |
@@ -53,8 +54,12 @@ ioreg -lw0 | grep -i 'WhateverXe\|IOAccelerator'
 | iGPU name | Intel Iris Xe Graphics, 1536 MB-ish |
 | Metal | `Metal: Supported, feature set macOS GPUFamily2 v1` (or newer) |
 | Internal eDP | 1920×1080, no offset/tearing |
+| eDP optional rate | `WEXEDPRate` lists the `0x010` table, selects the panel's rate and shows `0x0A` (2.7 Gbps); `LINK_BW_SET` stays 0 |
+| Firmware link record | `WEXEDPFirmwareLink` shows the firmware's rate/depth and what the donor is shown |
+| Training corrections | `WEXEDPLink` records the interval/ASSR/TPS4 reads, the D0 + 8b/10b writes and the joined pattern writes |
+| Firmware-trained fallback | with `-wex-edp-keep`, `WEXEDPKeepReady = Yes` and `WEXEDPKeep` reports the link kept (reasons 0) |
 | Brightness | slider + F1/F2 (PNLF + BrightnessKeys) |
-| Display sleep/wake | `pmset displaysleepnow` then keypress |
+| Display sleep/wake | `pmset displaysleepnow` then keypress; with `-wex-edp-blank` the panel stays powered and only scanout stops |
 | HDMI / USB-C DP | external display, hotplug |
 | H.264 / HEVC decode | QuickTime 1080p60 file |
 
