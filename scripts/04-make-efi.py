@@ -131,7 +131,8 @@ ACPI_PATCHES = [
     },
 ]
 
-DRIVERS = ["OpenRuntime.efi", "OpenHfsPlus.efi", "OpenCanopy.efi", "ResetNvramEntry.efi"]
+DRIVERS = ["OpenRuntime.efi", "AudioDxe.efi", "ResetNvramEntry.efi", "OpenHfsPlus.efi", "OpenCanopy.efi"]
+DRIVER_COMMENTS = {"AudioDxe.efi": "UEFI audio backend for the boot chime"}
 TOOLS = ["OpenShell.efi"]
 
 GPU_PATH = "PciRoot(0x0)/Pci(0x2,0x0)"
@@ -139,6 +140,8 @@ AUDIO_PATH = "PciRoot(0x0)/Pci(0x1F,0x3)"
 # ISHD._ADR is 0x00120000 on this unit (00:12.0), not 0x17.0.
 ISH_PATH = "PciRoot(0x0)/Pci(0x12,0x0)"
 AUDIO_LAYOUT = 143
+# Fetched by 01-fetch-deps.py from a pinned OcBinaryData commit.
+AUDIO_CHIME = ROOT / "vendor" / "ocbinarydata" / "OCEFIAudio_VoiceOver_Boot.mp3"
 
 STOLEN_MEM_60MB = bytes.fromhex("0000C003")
 
@@ -299,6 +302,15 @@ def main() -> int:
             if src.is_file():
                 shutil.copy2(src, tools / tool)
 
+        print("[04] boot chime")
+        if not AUDIO_CHIME.is_file():
+            print(f"error: boot chime missing: {AUDIO_CHIME}\n"
+                  "       run ./scripts/01-fetch-deps.py", file=sys.stderr)
+            return 1
+        audio_dir = efi / "OC" / "Resources" / "Audio"
+        audio_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(AUDIO_CHIME, audio_dir / AUDIO_CHIME.name)
+
         print("[04] ACPI")
         acpi_out = efi / "OC" / "ACPI"
         missing_acpi = []
@@ -388,6 +400,29 @@ def main() -> int:
         # OcBinaryData), so use the built-in text picker.
         cfg["Misc"]["Boot"]["PickerMode"] = "Builtin"
         cfg["Misc"]["Boot"]["PickerVariant"] = "Auto"
+
+        # UEFI audio: AudioDxe plays the boot chime before macOS starts. The
+        # AudioDevice path is HDEF (00:1f.3), the same codec AppleALC drives.
+        existing_drivers = {entry["Path"]: entry
+                            for entry in cfg["UEFI"].get("Drivers", [])}
+        driver_entries = []
+        for name in DRIVERS:
+            entry = existing_drivers.get(name, {})
+            entry.setdefault("Arguments", "")
+            entry.setdefault("Comment", DRIVER_COMMENTS.get(name, ""))
+            entry.setdefault("HideVerbose", False)
+            entry.setdefault("LoadEarly", False)
+            entry["Path"] = name
+            entry["Enabled"] = True
+            driver_entries.append(entry)
+        cfg["UEFI"]["Drivers"] = driver_entries
+        audio = cfg["UEFI"]["Audio"]
+        audio["AudioSupport"] = True
+        audio["AudioDevice"] = AUDIO_PATH
+        audio["AudioCodec"] = 0
+        audio["AudioOutMask"] = 1
+        audio["DisconnectHda"] = True
+        audio["PlayChime"] = "Auto"
 
         # iGPU + audio. No device-id / ig-platform-id spoof: WEX picks 46A8.
         cfg["DeviceProperties"]["Add"] = {

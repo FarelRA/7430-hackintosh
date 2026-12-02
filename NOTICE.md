@@ -13,6 +13,7 @@ license and copyright.
 | EFI scaffold / SSDT templates | [Aniket601/Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe) | BSD-3-Clause |
 | Audio | [acidanthera/AppleALC](https://github.com/acidanthera/AppleALC) | BSD-3-Clause |
 | Audio restore (Tahoe) | [laobamac/SimpleHDA](https://github.com/laobamac/SimpleHDA) | see upstream |
+| Boot chime asset | [acidanthera/OcBinaryData](https://github.com/acidanthera/OcBinaryData) | see upstream |
 | I2C core | [VoodooI2C/VoodooI2C](https://github.com/VoodooI2C/VoodooI2C) | GPL-2.0 |
 | I2C HID | [VoodooI2C/VoodooI2CHID](https://github.com/VoodooI2C/VoodooI2CHID) | GPL-2.0 |
 | Touch input core | [acidanthera/VoodooInput](https://github.com/acidanthera/VoodooInput) | GPL-2.0 |
@@ -39,6 +40,9 @@ license and copyright.
   BSD-3-Clause templates.
 - `SSDT-7430-I2C.dsl`, `SSDT-GPI0.dsl`, `SSDT-XOSI.dsl`, the scripts, and the
   custom ALC289 layout are original work in this repo (MIT).
+- `EFI/OC/Resources/Audio/OCEFIAudio_VoiceOver_Boot.mp3` is fetched at build
+  time from a pinned [OcBinaryData](https://github.com/acidanthera/OcBinaryData)
+  commit and is not stored in this repo.
 - `src/patches/whateverxe-csb-resync.patch` is Brandon Edley's (brandonedley)
   `-wex-s0-csb-resync` work (WEX #203, commit a854010), applied to
   WhateverXe 0.8.7 (BSD-3-Clause).

@@ -25,7 +25,8 @@ macOS-only. CI does the same steps on `macos-26-intel`.
 This clones every source tree into `vendor/`, moves each one to the tip of its
 default branch, initializes the VoodooI2C submodules, links `MacKernelSDK`
 into each consumer, downloads the pinned release binaries into
-`vendor/releases/` (hashes in `deps/releases.lock.json`), and rewrites
+`vendor/releases/` (hashes in `deps/releases.lock.json`), fetches the pinned
+boot-chime asset into `vendor/ocbinarydata/`, and rewrites
 `deps/sources.lock`.
 
 Use the locked commits instead (what CI does):
@@ -35,7 +36,7 @@ Use the locked commits instead (what CI does):
 ```
 
 `--only NAME` limits source work to one repository, and `--force`
-re-downloads the release binaries.
+re-downloads the release binaries and the boot-chime asset.
 
 ## 2. Compile the ACPI pack
 
@@ -186,6 +187,20 @@ SimpleHDA`, and `Kernel > Quirks > DisableLinkeditJettison` must be `true`
 VoodooHDA 3.6.x in `/Library/Extensions` is the alternate driver: disable
 `AppleALC.kext` and `SimpleHDA.kext`, install VoodooHDA, run
 `sudo kmutil install --update-all`, approve it in Privacy & Security, reboot.
+
+### Boot chime
+
+The chime is UEFI, not macOS: it plays before the kernel starts and does not
+involve AppleALC. `04-make-efi.py` copies `AudioDxe.efi` into
+`EFI/OC/Drivers`, sets `UEFI > Audio > AudioSupport = true`, and installs
+`EFI/OC/Resources/Audio/OCEFIAudio_VoiceOver_Boot.mp3`. The chime is
+downloaded by `01-fetch-deps.py` from a pinned OcBinaryData commit; it is not
+stored in this repo.
+
+`AudioDevice` is `PciRoot(0x0)/Pci(0x1F,0x3)` (HDEF) and `PlayChime = Auto`
+follows `SystemAudioVolume` / `StartupMute` in NVRAM. If the chime is silent,
+raise `SetupDelay` (200–500 ms) or try `AudioOutMask` 2, 4 or 8 for the other
+codec outputs. `05-verify.py` checks the driver, the switch and the asset.
 
 ### Wi-Fi watchdog
 

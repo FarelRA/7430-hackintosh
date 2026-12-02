@@ -53,6 +53,19 @@ SOURCES = [
     ("Hackintosh-XPS13Plus-IrisXe-Tahoe", "https://github.com/JulioNectar/Hackintosh-XPS13Plus-IrisXe-Tahoe"),
 ]
 
+# Pinned single-file assets. OcBinaryData is large, and the EFI only needs
+# the OpenCore boot chime, so fetch that one file from an immutable commit
+# instead of cloning the whole tree. The SHA-256 is checked on every run.
+BLOBS = [
+    (
+        "OCEFIAudio_VoiceOver_Boot.mp3",
+        "https://raw.githubusercontent.com/acidanthera/OcBinaryData/"
+        "640e7e9240938f2529e725351e1e1150dc3569db/Resources/Audio/"
+        "OCEFIAudio_VoiceOver_Boot.mp3",
+        "7914bd202b1f539d1d8aafb7a371ee8008936bc5323094e52ca6439cf411e3ad",
+    ),
+]
+
 LINK_SDK = [
     "Lilu",
     "VoodooI2C",
@@ -224,6 +237,29 @@ def fetch_releases(force: bool) -> int:
     return 1 if failed else 0
 
 
+def fetch_blobs(force: bool) -> int:
+    """Download the pinned single-file assets into vendor/ocbinarydata."""
+    dest_dir = DEPS / "ocbinarydata"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    failed = 0
+    for name, url, want in BLOBS:
+        dest = dest_dir / name
+        print(f"· {name} (acidanthera/OcBinaryData)")
+        try:
+            if force or not dest.is_file() or file_sha256(dest) != want:
+                download(url, dest)
+            got = file_sha256(dest)
+            if got != want:
+                print(f"  FAILED: sha256 {got} != {want}", file=sys.stderr)
+                failed += 1
+                continue
+            print(f"  sha256 {got[:16]}…")
+        except Exception as exc:  # noqa: BLE001 - report and keep going
+            print(f"  FAILED: {exc}", file=sys.stderr)
+            failed += 1
+    return 1 if failed else 0
+
+
 def link_sdk(repo: str) -> None:
     dest = DEPS / repo
     if not dest.is_dir():
@@ -274,6 +310,8 @@ def main() -> int:
 
     if not args.only:
         if fetch_releases(args.force) != 0:
+            return 1
+        if fetch_blobs(args.force) != 0:
             return 1
 
     # Record exactly what was used. build-kexts.py seeds VoodooI2C's

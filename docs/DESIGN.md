@@ -126,6 +126,12 @@ with `LayoutID` changed to **143**; `Platforms143.xml` is `Platforms13.xml`.
 Layout 13 references `PathMapID 13`, so that value stays 13 inside both files;
 AppleALC selects the platform by the file `Id` (143).
 
+The boot chime is a separate, UEFI-only path: `AudioDxe.efi` plus
+`UEFI > Audio` and `EFI/OC/Resources/Audio/OCEFIAudio_VoiceOver_Boot.mp3`
+(pinned OcBinaryData asset fetched by `01-fetch-deps.py`). It plays before
+macOS starts and does not depend on AppleALC, SimpleHDA or the installed
+system volume.
+
 From the local ALC289 codec dump (subsystem `1028:0B0C`):
 
 | Function | Pin | Path |

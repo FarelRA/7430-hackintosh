@@ -271,6 +271,24 @@ wrong: re-run `./tools/probe-usb.py` with a stick in that port, fix
 The published 7430 EFI had a mouse enumerate on port 3; confirm it on your
 unit. The port that flips to `CCS` in `tools/probe-usb.py` is the answer.
 
+### A USB mass-storage device is not detected
+
+1. Boot macOS normally, not with `-x`: Safe Mode skips USBToolBox/UTBMap, so
+   the external ports never appear.
+2. Plug the device in and check `ioreg -p IOUSB -l -w 0` and
+   `system_profiler SPUSBDataType`. If the device is listed there but Finder
+   shows nothing, the file system is the problem: macOS mounts APFS, HFS+,
+   exFAT and FAT, reads NTFS, and does not mount ext4 or btrfs.
+3. If it is not listed, check that the controller bound:
+   `ioreg -rc AppleUSBXHCISPT` must show `8086:51ed`.
+4. Compare with Linux on the same unit (`./tools/probe-usb.py`). If Linux sees
+   it on port 3 (`HS03`) and macOS does not, capture
+   `log stream --predicate 'subsystem == "com.apple.iokit.IOUSBHostFamily"'`
+   while plugging it, then re-check `src/usb/ports.json`.
+5. `AE_NOT_FOUND` for `\_SB.PC00.XHCI.RHUB.HS01` is expected: USBToolBox
+   removes the firmware RHUB on purpose and its own map is authoritative. It
+   is not a port failure.
+
 ## Storage
 
 ### Booting Sequoia from an external SSD panics with `nvme Command timeout Identify`

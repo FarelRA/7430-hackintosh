@@ -12,7 +12,9 @@ Two lock files drive everything:
 
 `scripts/01-fetch-deps.py` reads both: it clones/fetches each source, moves it
 to the default branch tip (or the locked commit with `--pinned`), links
-`MacKernelSDK` into each consumer, then downloads the release binaries.
+`MacKernelSDK` into each consumer, then downloads the release binaries. It
+also fetches one pinned single-file asset — the OcBinaryData boot chime —
+into `vendor/ocbinarydata/` and verifies its SHA-256.
 
 ## What is built
 
@@ -25,7 +27,7 @@ Only two things are release binaries:
 | Release | Why |
 |---|---|
 | OpenCorePkg 1.0.8 | the bootloader itself |
-| WhateverXe-Graphics 0.4.5 | signed Apple driver payloads, installed inside macOS |
+| WhateverXe-Graphics 0.4.6 | signed Apple driver payloads, installed inside macOS |
 
 `XHCI-unsupported.kext` is ours (`src/kexts/`), and `UTBMap.kext` is
 generated from `src/usb/ports.json`; neither is downloaded.

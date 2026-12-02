@@ -14,6 +14,7 @@ unit.
 | Graphics / Metal | Iris Xe accelerated, Metal supported | **Recovery only** — display works, no acceleration yet |
 | Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | **Display pass**; brightness not tested |
 | Audio | speakers, headphone jack, internal/headset mic | Not tested |
+| Boot chime | audible chime on a cold boot, before the picker times out | AudioDxe + `Resources/Audio` enabled; needs hardware test |
 | Trackpad | ALPS pointer, tap, gestures | **Pass** in Recovery |
 | Touchscreen / pen | Wacom touch point, hover + pressure if pen | **Pass** in Recovery |
 | Keyboard | all keys, Fn brightness/volume, warm-restart fix | Needs the shipped `VoodooPS2Keyboard` plugin; verify on your unit |

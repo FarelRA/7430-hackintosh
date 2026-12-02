@@ -142,6 +142,33 @@ def check_config(makeefi) -> int:
     else:
         print("  ok   lid wake from LID0._PRW (no experimental EC wake)")
 
+    drivers = {entry["Path"] for entry in data["UEFI"].get("Drivers", [])
+               if entry.get("Enabled")}
+    if "AudioDxe.efi" in drivers:
+        print("  ok   AudioDxe.efi enabled (boot chime backend)")
+    else:
+        fail = True
+        print("  FAIL AudioDxe.efi is not enabled")
+
+    audio = data["UEFI"].get("Audio", {})
+    if audio.get("AudioSupport") is True:
+        print("  ok   UEFI audio enabled")
+    else:
+        fail = True
+        print("  FAIL UEFI AudioSupport is false")
+    if audio.get("AudioDevice") == makeefi.AUDIO_PATH:
+        print("  ok   UEFI audio device is HDEF")
+    else:
+        fail = True
+        print("  FAIL UEFI audio device is", audio.get("AudioDevice"))
+
+    chime = EFI / "EFI" / "OC" / "Resources" / "Audio" / "OCEFIAudio_VoiceOver_Boot.mp3"
+    if chime.is_file() and chime.stat().st_size > 0:
+        print("  ok   boot chime asset present")
+    else:
+        fail = True
+        print("  FAIL boot chime asset missing")
+
     props = data["DeviceProperties"]["Add"]
     if props.get(makeefi.ISH_PATH, {}).get("compatible") == "pci8086,a182":
         print("  ok   ISH compatible string (pci8086,a182)")
@@ -304,7 +331,8 @@ def main() -> int:
         note("config.plist not generated; run scripts/04-make-efi.py")
 
     print("== EFI layout ==")
-    for name in ("EFI/BOOT/BOOTx64.efi", "EFI/OC/OpenCore.efi", "EFI/OC/Drivers/OpenRuntime.efi"):
+    for name in ("EFI/BOOT/BOOTx64.efi", "EFI/OC/OpenCore.efi",
+                 "EFI/OC/Drivers/OpenRuntime.efi", "EFI/OC/Drivers/AudioDxe.efi"):
         if (EFI / name).is_file():
             ok(name)
         else:

@@ -62,7 +62,7 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
 - **ACPI:** SSDT pack from the 7430 DSDT, including `SSDT-7430-I2C`
   for the dual I2C-HID touch devices and `SSDT-DEEPIDLE` for S0ix.
 - **Audio:** custom AppleALC ALC289 layout `143` + SimpleHDA (Tahoe has no
-  `AppleHDA.kext`).
+  `AppleHDA.kext`), plus an OpenCore boot chime through `AudioDxe`.
 - **Input:** VoodooI2C + VoodooI2CHID + VoodooInjector for ALPS `0488:101A`
   and Wacom `056A:498D`; VoodooPS2 shutfix for warm restarts.
 - **Wi-Fi / AirDrop:** ForbiddenItlwm + BTLEAdvFixup (no `IntelBTPatcher`).
@@ -90,7 +90,7 @@ only OpenCore and WhateverXe-Graphics are downloaded binaries.
 ## Installation
 
 ```sh
-# 1. fetch sources (latest by default) + release binaries
+# 1. fetch sources (latest by default) + release binaries + boot chime
 ./scripts/01-fetch-deps.py
 
 # 2. compile the SSDTs (needs iasl)
