@@ -143,6 +143,28 @@ def apply_audio_layout() -> None:
     with open(info, "wb") as f:
         plistlib.dump(data, f)
 
+    # AppleALC matches the layout through HDAConfigDefault, which lives in
+    # PinConfigs.kext, not in the per-codec Info.plist. Clone the upstream
+    # ALC289 layout 13 entry (layout 143 is layout 13 under a new ID) so
+    # AppleALC advertises and applies 143.
+    pinconfigs = DEPS / "AppleALC" / "Resources" / "PinConfigs.kext" / "Contents" / "Info.plist"
+    with open(pinconfigs, "rb") as f:
+        pin_data = plistlib.load(f)
+    defaults = pin_data["IOKitPersonalities"]["as.vit9696.AppleALC"]["HDAConfigDefault"]
+    if not any(entry.get("CodecID") == 283902601 and entry.get("LayoutID") == 143
+               for entry in defaults):
+        source = next((entry for entry in defaults
+                       if entry.get("CodecID") == 283902601 and entry.get("LayoutID") == 13),
+                      None)
+        if source is None:
+            die("AppleALC has no ALC289 layout 13 to clone for layout 143")
+        entry = dict(source)
+        entry["LayoutID"] = 143
+        entry["Comment"] = "Dell Latitude 7430 2-in-1 (ALC289, custom)"
+        defaults.append(entry)
+    with open(pinconfigs, "wb") as f:
+        plistlib.dump(pin_data, f)
+
     for pattern in ("layout143.xml.zlib*", "Platforms143.xml.zlib*",
                     "layout143.xml.md5", "Platforms143.xml.md5"):
         for path in dest.glob(pattern):

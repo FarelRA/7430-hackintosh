@@ -105,9 +105,10 @@ def apply_config(
     audio["AudioSupport"] = True
     audio["AudioDevice"] = AUDIO_PATH
     audio["AudioCodec"] = 0
-    audio["AudioOutMask"] = 1
+    audio["AudioOutMask"] = -1
     audio["DisconnectHda"] = True
     audio["PlayChime"] = "Auto"
+    audio["SetupDelay"] = 500
 
     # iGPU + audio. No device-id / ig-platform-id spoof: WEX picks 46A8.
     cfg["DeviceProperties"]["Add"] = {

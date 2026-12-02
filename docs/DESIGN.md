@@ -124,7 +124,11 @@ touch devices carry `_CID = PNP0C50`; `TPL0._HID` resolves to `WCOM498D` and
 `src/audio/layout143.xml` is AppleALC's ALC289 `layout13` (Dell XPS 15 9500)
 with `LayoutID` changed to **143**; `Platforms143.xml` is `Platforms13.xml`.
 Layout 13 references `PathMapID 13`, so that value stays 13 inside both files;
-AppleALC selects the platform by the file `Id` (143).
+AppleALC selects the platform by the file `Id` (143). The build also clones
+layout 13's `HDAConfigDefault` entry from `Resources/PinConfigs.kext`, because
+that is where AppleALC matches a layout and its pin configuration. Without
+that entry AppleALC ignores the custom files and falls back to the firmware
+layout.
 
 The boot chime is a separate, UEFI-only path: `AudioDxe.efi` plus
 `UEFI > Audio` and `EFI/OC/Resources/Audio/OCEFIAudio_VoiceOver_Boot.mp3`
