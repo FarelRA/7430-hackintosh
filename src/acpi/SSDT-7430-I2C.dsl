@@ -1,5 +1,5 @@
 /*
- * SSDT-7430-I2C — keep the Latitude 7430 2-in-1 I2C-HID devices visible under Darwin.
+ * SSDT-7430-I2C keeps the Latitude 7430 2-in-1 I2C-HID devices visible under Darwin.
  *
  * Touchpad:    ALPS  0488:101A at \_SB.PC00.I2C1.TPD0  (_CID PNP0C50)
  * Touchscreen: Wacom 056A:498D at \_SB.PC00.I2C0.TPL0  (_CID PNP0C50)

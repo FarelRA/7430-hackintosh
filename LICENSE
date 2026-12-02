@@ -23,10 +23,10 @@ SOFTWARE.
 ---
 
 This repository also contains or references work under other licenses:
-- SSDT-DEEPIDLE / S0ixStandby — BSD-3-Clause (labrouss)
-- SSDT-PNLF, SSDT-EC-USBX, SSDT-AWAC — BSD-3-Clause (Aniket601 / Acidanthera)
-- VoodooI2C / VoodooI2CHID — GPL-2.0
-- AppleALC — BSD-3-Clause (Acidanthera)
-- WhateverXe — BSD-3-Clause (b00t0x)
-- NootedGreen-derived tools — Thou Shalt Not Profit 1.0 (non-commercial)
+- SSDT-DEEPIDLE / S0ixStandby are BSD-3-Clause (labrouss)
+- SSDT-PNLF, SSDT-EC-USBX, SSDT-AWAC are BSD-3-Clause (Aniket601 / Acidanthera)
+- VoodooI2C / VoodooI2CHID are GPL-2.0
+- AppleALC is BSD-3-Clause (Acidanthera)
+- WhateverXe is BSD-3-Clause (b00t0x)
+- NootedGreen-derived tools are under Thou Shalt Not Profit 1.0 (non-commercial)
 See NOTICE.md for details.

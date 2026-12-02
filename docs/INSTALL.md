@@ -66,18 +66,18 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `VirtualSMC.kext` + `SMCBatteryManager` / `SMCProcessor` / `SMCLightSensor` | acidanthera/VirtualSMC | light sensor reads `SSDT-ALS0` |
 | `NVMeFix`, `RestrictEvents`, `BrightnessKeys`, `CpuTscSync`, `ECEnabler` | acidanthera / averycblack | |
 | `BlueToolFixup.kext` | acidanthera/BrcmPatchRAM | |
-| `VoodooPS2Controller.kext` | acidanthera/VoodooPS2 + `src/patches/voodoops2-shutfix.patch` | keyboard survives a warm restart |
+| `VoodooPS2Controller.kext` | acidanthera/VoodooPS2 + `src/patches/voodoops2/input/ps2-shutdown-state-fix.patch` | keyboard survives a warm restart |
 | `VoodooInput.kext` | acidanthera/VoodooInput | one standalone copy, loaded before VoodooI2C/VoodooPS2 |
 | `AppleALC.kext` | acidanthera/AppleALC + `src/audio/layout143.xml` | the ALC289 layout |
 | `VoodooI2C.kext` + `VoodooI2CHID.kext` | VoodooI2C/VoodooI2C | VoodooGPIO TigerLake-LP `start()` fix applied here |
-| `VoodooInjector.kext` | Qonfused/VoodooInjector + `src/patches/voodooinjector/Info.plist` | ALPS + Wacom personalities |
+| `VoodooInjector.kext` | Qonfused/VoodooInjector + `src/kexts/voodooinjector/Info.plist` | ALPS + Wacom personalities |
 | `IntelBluetoothFirmware.kext` | OpenIntelWireless | AX211 firmware |
 | `ForbiddenItlwm.kext` + `BTLEAdvFixup.kext` | retropineaple/ForbiddenItlwm | Tahoe build |
 | `SimpleHDA.kext` | laobamac/SimpleHDA | restores AppleHDA on Tahoe |
 | `IntelHybridCores.kext` | rodgod-rr/IntelHybridCores | P/E scheduler |
-| `SMCDellDDV.kext` | `src/kexts/SMCDellDDV-src` | Dell WMI fan/temperature |
+| `SMCDellDDV.kext` | `src/kexts/smcdellddv` | Dell WMI fan/temperature |
 | `AMFIAnchor.kext` + injector | b00t0x/AMFIAnchor | injector is codeless |
-| `WhateverXe.kext` | b00t0x/WhateverXe + `src/patches/whateverxe-csb-resync.patch` + `src/patches/whateverxe-edp.patch` + `src/patches/whateverxe-tgl-stability.patch` | makes `-wex-s0-csb-resync`, the eDP link handling and the Tiger Lake GPU-reset recovery real |
+| `WhateverXe.kext` | b00t0x/WhateverXe + the feature series in `src/patches/whateverxe/` | makes `-wex-s0-csb-resync`, the eDP link handling and the Tiger Lake GPU-reset recovery real |
 | `S0ixStandby.kext` | labrouss/S0ixStandby | Deep Idle sleep |
 | `DeepIdleInputWake.kext` | labrouss/S0ixStandby | keyboard and trackpad wake from Deep Idle |
 | `USBToolBox.kext` | USBToolBox/kext | + generated `UTBMap` |
@@ -199,7 +199,7 @@ stored in this repo.
 
 `AudioDevice` is `PciRoot(0x0)/Pci(0x1F,0x3)` (HDEF) and `PlayChime = Auto`
 follows `SystemAudioVolume` / `StartupMute` in NVRAM. If the chime is silent,
-raise `SetupDelay` (200–500 ms) or try `AudioOutMask` 2, 4 or 8 for the other
+raise `SetupDelay` (200-500 ms) or try `AudioOutMask` 2, 4 or 8 for the other
 codec outputs. `05-verify.py` checks the driver, the switch and the asset.
 
 ### Wi-Fi watchdog

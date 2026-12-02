@@ -12,7 +12,7 @@ from the Latitude 7430 2-in-1's DSDT, codec dump and port registers.
 |---|---|
 | Model | Dell Latitude 7430 2-in-1 (chassis type 31) |
 | Board / SKU | `0G8YFK` A00 / `0B0C` |
-| BIOS | `1.44.0` (2026-09-24); ACPI renames verified against this dump |
+| BIOS | `1.44.0` (2026-09-24); the ACPI renames target this version |
 | CPU | Intel Core i7-1265U (2P + 8E, 10 cores / 12 threads) |
 | iGPU | Intel Iris Xe `8086:46A8` rev `0x0C`, 96 EU |
 | RAM | 2 × 8 GB DDR4-3200, dual channel |
@@ -64,14 +64,14 @@ All SSDTs are authored in this repo from the 7430 DSDT dump. The compiled output
 
 | SSDT | Purpose | Rename dependency |
 |---|---|---|
-| `SSDT-PLUG-ALT` | 64 `Processor` objects with `plugin-type=1` for XCPM (the DSDT declares `PR00..PR3F` as `ACPI0007` devices) | — |
-| `SSDT-AWAC` | `STAS=1` under Darwin, disabling AWAC and exposing the legacy RTC | — |
-| `SSDT-EC-USBX` | fake `EC` (`ACID0001`) + `USBX` power properties | — |
+| `SSDT-PLUG-ALT` | 64 `Processor` objects with `plugin-type=1` for XCPM (the DSDT declares `PR00..PR3F` as `ACPI0007` devices) | None |
+| `SSDT-AWAC` | `STAS=1` under Darwin, disabling AWAC and exposing the legacy RTC | None |
+| `SSDT-EC-USBX` | fake `EC` (`ACID0001`) + `USBX` power properties | None |
 | `SSDT-GPI0` | force `GPI0._STA = 0x0F` under Darwin | `GPI0 _STA` → `XSTA` |
-| `SSDT-PNLF` | backlight device under `\_SB.PC00.GFX0` | — |
+| `SSDT-PNLF` | backlight device under `\_SB.PC00.GFX0` | None |
 | `SSDT-XOSI` | report Windows `_OSI` strings as true so `OSYS >= 0x07DC` | `_OSI` → `XOSI` |
 | `SSDT-7430-I2C` | call the original `_INI` and force `_STA` on `TPD0`/`TPL0` under Darwin | `_INI` → `XINI`, `_STA` → `XSTA` on both |
-| `SSDT-DEEPIDLE` | Deep Idle (`\_SB.LPS0`, `\_GPE.LXEN`) for S0ix sleep | — |
+| `SSDT-DEEPIDLE` | Deep Idle (`\_SB.LPS0`, `\_GPE.LXEN`) for S0ix sleep | None |
 
 `SSDT-PLUG-ALT.dsl` is OpenCorePkg's Alder Lake sample. `SSDT-DEEPIDLE.dsl`
 comes from S0ixStandby; see [NOTICE](../NOTICE.md).
@@ -177,7 +177,7 @@ Read from `/sys/kernel/debug/usb/xhci/` on the 7430:
 
 | Controller | Ports | Notes |
 |---|---|---|
-| `00:14.0` PCH, `8086:51ed` | 1–12 USB2, 13–16 USB3 | 16 ports total |
+| `00:14.0` PCH, `8086:51ed` | 1-12 USB2, 13-16 USB3 | 16 ports total |
 | `00:0d.0` Thunderbolt, `8086:461e` | 1 USB2, 2 USB3 | the two USB-C ports |
 
 The runtime ACPI namespace is `HS01..HS10`, `USR1`, `USR2`, `SS01..SS04`.
@@ -187,11 +187,11 @@ connectors, so they are not mapped.
 | Port | Name | Type |
 |---|---|---|
 | 1, 2, 4, 5, 7, 9 | `HS01`, `HS02`, `HS04`, `HS05`, `HS07`, `HS09` | 0, USB 2 Type-A |
-| 3 | `HS03` | 3, USB 3 Type-A — the USB-A port |
+| 3 | `HS03` | 3, USB 3 Type-A, the USB-A port |
 | 6, 8, 10 | `HS06`, `HS08`, `HS10` | 255, internal |
-| 13 | `SS01` | 3, USB 3 Type-A — USB-A SuperSpeed |
-| 14–15 | `SS02`–`SS03` | 3, PCH SuperSpeed lanes, no confirmed connector |
-| `TXHC` 1–3 | `HS01`, `SS01`, `SS02` | 9, USB-C |
+| 13 | `SS01` | 3, USB 3 Type-A, USB-A SuperSpeed |
+| 14-15 | `SS02` to `SS03` | 3, PCH SuperSpeed lanes, no confirmed connector |
+| `TXHC` 1-3 | `HS01`, `SS01`, `SS02` | 9, USB-C |
 
 Port 16 (`SS04`) is dropped so the controller stays inside the 15-port limit.
 Internal devices are the webcam (6), BCM58200 (8) and AX211 Bluetooth (10);
@@ -200,7 +200,7 @@ they must be `255` or macOS powers the Bluetooth radio down as removable.
 The USB-A assignment is now confirmed, not inferred: a `1a40:0101` USB 2.0 hub
 plugged into the USB-A enumerates on PCH root port **3** (`HS03`), next to the
 webcam on 6, the BCM58200 on 8 and Bluetooth on 10. Its SuperSpeed lane is
-`SS01` (port 13), the only PCH SuperSpeed connector — both USB-C ports are on
+`SS01` (port 13) is the only PCH SuperSpeed connector; both USB-C ports are on
 `TXHC`. The hub is USB 2.0, so it proves the USB 2 lane; a USB 3 device plugged
 directly into the USB-A should light up port 13. `ports.json` records this.
 Re-check on another unit with `tools/probe-usb.py`; `05-verify.py` rejects an
@@ -209,12 +209,11 @@ personality, or internal ports not marked `255`.
 
 ## Graphics (Iris Xe)
 
-`WhateverXe.kext` is built from 0.8.7 plus `src/patches/whateverxe-csb-resync.patch`,
-`src/patches/whateverxe-edp.patch` and
-`src/patches/whateverxe-tgl-stability.patch`. The first makes
-`-wex-s0-csb-resync` real; the second adds the internal panel's eDP link
-handling; the third adds opt-in Tiger Lake GPU-reset recovery
-(`-wex-tgl-gpurec`, `-wex-tgl-gpurec-halt`, `-wex-tgl-stampfix`) and the VA
+`WhateverXe.kext` is built from 0.8.7 plus the feature series under
+`src/patches/whateverxe/`. The `power` patches make `-wex-s0-csb-resync` real.
+The `display` patches add the internal panel's eDP link handling. The
+`graphics` patches add opt-in Tiger Lake GPU-reset recovery (`-wex-tgl-gpurec`,
+`-wex-tgl-gpurec-halt`, `-wex-tgl-stampfix`). The `media` patches add the VA
 plug-in null-slot guard (`-wex-va-nullguard`). The signed WhateverXe-Graphics
 package provides `AppleIntelTGLGraphics.kext`,
 `AppleIntelTGLGraphicsFramebuffer.kext` and `AppleIntelTGLCompat.kext`; it is
@@ -229,7 +228,7 @@ The source selects one by writing `LINK_RATE_SET` (`0x115`) and keeping
 this. Apple's framebuffer only knows the legacy `MAX_LINK_RATE` /
 `LINK_BW_SET` codes, reads `0x100 = 0`, computes bit rate 0 and fails phase 1.
 
-`whateverxe-edp.patch` restores the missing interpretation at the AUX boundary,
+`src/patches/whateverxe/display/` restores the missing interpretation at the AUX boundary,
 only for the internal panel's DDI:
 
 - reads of `0x001`, the extended `0x2201` and `0x100` return the legacy code of
@@ -264,7 +263,7 @@ Sleep is Deep Idle, not S3. Three things are required and all are in the EFI:
 3. **Ice Lake CPUID spoof** in `Kernel > Emulate` (`Cpuid1Data`
    `5QYHAAAAgAAAAAAAAAAAAA==`). Without it XCPM parks at core C6, the package
    stays at PC6 and S0ix residency is 0 %. With it the reference machine
-   reports PC10 at 97–99 % and ~0.9 W asleep.
+   reports PC10 at 97 to 99 % and ~0.9 W asleep.
 
 Keyboard and trackpad wake need `DeepIdleInputWake.kext` (v1.0.0, a Lilu
 plugin from S0ixStandby): it reopens the 8042 keyboard and the VoodooI2C
@@ -272,9 +271,8 @@ trackpad line across the Deep Idle halt and masks the trackpad again on the
 way out. It loads after Lilu, VoodooPS2Controller and VoodooI2C and needs no
 boot argument.
 
-`WhateverXe.kext` is built from 0.8.7 plus brandonedley's csb-resync patch,
-`src/patches/whateverxe-edp.patch` and
-`src/patches/whateverxe-tgl-stability.patch`, so `-wex-s0-csb-resync`, the
+`WhateverXe.kext` is built from 0.8.7 plus brandonedley's csb-resync patch and
+the feature series under `src/patches/whateverxe/`, so `-wex-s0-csb-resync`, the
 internal panel's optional-rate handling and the Tiger Lake GPU-reset recovery
 exist. Stock 0.8.7 has none of them. With `-s0ixnogpureset` the GPU keeps its
 retained CSB state across wake instead of being reset.
@@ -332,7 +330,7 @@ Two source fixes are applied at build time:
   apply.
 - **VoodooPS2 shutfix.** On Dell's EC-emulated 8042, a warm restart from
   macOS leaves the controller in macOS's state, so the keyboard is dead in the
-  BIOS/picker until a cold boot. `src/patches/voodoops2-shutfix.patch` hands
+  BIOS/picker until a cold boot. `src/patches/voodoops2/input/ps2-shutdown-state-fix.patch` hands
   the 8042 back in firmware state.
 
 `VoodooInput` is loaded once as a standalone kext; the copies embedded in
@@ -345,7 +343,7 @@ jump came from SMCDellDDV's shared workloop and is fixed in SMCDellDDV 1.0.5
 `SMCDellDDV` reads Dell's WMI `\_SB.AMWV.WMDV` for fan RPM and temperatures
 (`F0Ac`, `TA0P`, `TA1P`, `TMA1`, `TZ0C`, `TZ1C`). It never writes fan control.
 
-- Its own `IOWorkLoop`: a WMDV evaluation takes 85–200 ms, and on the shared
+- Its own `IOWorkLoop`: a WMDV evaluation takes 85-200 ms, and on the shared
   platform workloop that stalls the I2C trackpad and makes the cursor jump.
 - First poll is delayed 60 s after start so it does not race Wi-Fi
   initialisation. `ddvdelay=<seconds>` changes the delay, `ddvms=<ms>` the
@@ -438,7 +436,7 @@ interrupts on the default GpioInt path.
 
 ### DeviceProperties
 
-iGPU — `PciRoot(0x0)/Pci(0x2,0x0)`:
+iGPU at `PciRoot(0x0)/Pci(0x2,0x0)`:
 
 ```text
 model                     = "Intel Iris Xe Graphics"
@@ -452,7 +450,7 @@ hda-gfx                   = "onboard-1"
 Do **not** set `device-id` or `AAPL,ig-platform-id`; WEX selects `46A8`
 natively.
 
-Audio — `PciRoot(0x0)/Pci(0x1F,0x3)`:
+Audio at `PciRoot(0x0)/Pci(0x1F,0x3)`:
 
 ```text
 layout-id         = 8F000000   # 143 little-endian
@@ -460,7 +458,7 @@ hda-gfx           = "onboard-1"
 AFGLowPowerState = 00000000
 ```
 
-Integrated Sensor Hub — `PciRoot(0x0)/Pci(0x12,0x0)`:
+Integrated Sensor Hub at `PciRoot(0x0)/Pci(0x12,0x0)`:
 
 ```text
 compatible = "pci8086,a182"
@@ -486,7 +484,7 @@ which `00-personalize.py` reads automatically.
 
 ### Kext order
 
-1. `Lilu` — everything else hooks it.
+1. `Lilu`: everything else hooks it.
 2. `VirtualSMC` + `SMCBatteryManager` + `SMCProcessor` + `SMCLightSensor` +
    `SMCDellDDV`.
 3. `WhateverXe`, then `AMFIAnchor`, then `AMFIAnchorInjector` (codeless).
@@ -497,7 +495,7 @@ which `00-personalize.py` reads automatically.
 6. `VoodooPS2Controller` + its `VoodooPS2Keyboard` plugin for the internal
    PS/2 keyboard. Only that plugin is shipped:
    `VoodooPS2Mouse` would only match a PS/2 mouse/trackpoint and
-   `VoodooPS2Trackpad` only matches PS/2 ALPS/Elantech/Synaptics touchpads —
+   `VoodooPS2Trackpad` only matches PS/2 ALPS/Elantech/Synaptics touchpads, but
    the 7430's ALPS touchpad is I2C-HID and already handled by VoodooI2C.
    The controller's embedded `VoodooInput` is removed so it cannot duplicate
    the standalone one.

@@ -1,5 +1,5 @@
 /*
- * SSDT-DEEPIDLE — advertise Apple Deep Idle (S0 sleep) to AppleACPIPlatform.
+ * SSDT-DEEPIDLE advertises Apple Deep Idle (S0 sleep) to AppleACPIPlatform.
  * From labrouss/S0ixStandby (BSD-3-Clause).
  *
  * The 7430 exposes PEPD (_CID PNP0D80) and has no usable ACPI S3. With

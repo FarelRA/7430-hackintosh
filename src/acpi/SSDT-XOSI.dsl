@@ -1,5 +1,5 @@
 /*
- * SSDT-XOSI — make the firmware take its modern Windows path on macOS.
+ * SSDT-XOSI makes the firmware take its modern Windows path on macOS.
  *
  * Why we need it on the 7430: the touchpad/touchscreen _CRS methods check
  * "OSYS < 0x07DC". OSYS is set from _OSI("Windows ...") in the DSDT's _INI.

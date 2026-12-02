@@ -1,0 +1,102 @@
+diff --git a/WhateverXe/kern_tgl_nomc.hpp b/WhateverXe/kern_tgl_nomc.hpp
+new file mode 100644
+index 0000000..9d612c1
+--- /dev/null
++++ b/WhateverXe/kern_tgl_nomc.hpp
+@@ -0,0 +1,47 @@
++// -wex-tgl-nomc: run the exact AppleIntelTGLGraphics 16.0.32 donor without
++// multi-context, i.e. without the CCS (compute work then shares the RCS).
++// Fallback for render-domain recovery: a CCS hang can no longer reset the RCS
++// and RCU_MODE can never be left half-enabled. Port of NootedGreen NP550XDA
++// -ngreennomc (kern_gen11.cpp 2486-2497). Two exact-offset sites; every site
++// is byte-checked before any is patched and re-checked afterwards:
++//  - 0x27499, IntelAccelerator::populateAccelConfig (0x270E8)+0x3B1, right
++//    after utilGetProperty("EnableMultiContext") (0x27494): `and eax,ebx`
++//    becomes `xor eax,eax`, so accel+0x1190 bit 33 (CCS enable, also read by
++//    initModeRegisters for RCU_MODE bit 0) is stored as 0.
++//  - 0x4BF0A, IntelTGLMemoryManager::newUnifiedAddressRangeAllocator
++//    (0x4BED8)+0x32: the `je` after `test byte [accel+0x1194],2` (the same
++//    bit 33) becomes two NOPs, so the high-range reservation (reserveRange
++//    0xFFFF800000000000, size 0x800000000000 at 0x4BF34) stays as with the
++//    CCS on. Native EnableMultiContext=0 skips it; keeping it follows NP550XDA
++//    and is not proven necessary.
++// Both patterns occur exactly once in the donor binary.
++#ifndef kern_tgl_nomc_hpp
++#define kern_tgl_nomc_hpp
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++namespace TGLNoMC {
++constexpr size_t MaxLength=16;
++struct Site {uint32_t offset; uint8_t length; uint8_t find[MaxLength]; uint8_t replace[MaxLength];};
++constexpr Site Sites[2] {
++ {0x27499,16,{0x21,0xD8,0x48,0xC1,0xE0,0x21,0x48,0xB9,0xFF,0xFF,0xFF,0xFF,0xFD,0xFF,0xFF,0xFF},
++             {0x31,0xC0,0x48,0xC1,0xE0,0x21,0x48,0xB9,0xFF,0xFF,0xFF,0xFF,0xFD,0xFF,0xFF,0xFF}},
++ {0x4BF0A,14,{0xF6,0x80,0x94,0x11,0x00,0x00,0x02,0x74,0x26,0x41,0xF6,0x46,0x24,0x02},
++             {0xF6,0x80,0x94,0x11,0x00,0x00,0x02,0x90,0x90,0x41,0xF6,0x46,0x24,0x02}},
++};
++constexpr size_t End=0x4BF0A+14; // one past the last checked byte
++enum State : unsigned {Unknown,Original,Patched};
++// Original: every site holds its native bytes; Patched: every site holds its
++// replacement. Anything else (a partial or foreign edit) is Unknown.
++inline State state(const uint8_t *base,size_t size) {
++ if(!base || size<End)return Unknown;
++ bool original=true,patched=true;
++ for(const auto &s:Sites) {
++  original=original && !memcmp(base+s.offset,s.find,s.length);
++  patched=patched && !memcmp(base+s.offset,s.replace,s.length);
++ }
++ return original?Original:patched?Patched:Unknown;
++}
++}
++#endif
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index e354ef3..39c29af 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -127,6 +127,7 @@ void endTGLBootMode(void *path) {
+ #include "kern_tgl_push_wait.hpp"
+ #include <kern/sched_prim.h>
+ #include "kern_tgl_reset_poll.hpp"
++#include "kern_tgl_nomc.hpp"
+ #include "kern_tgl_aux_call.hpp"
+ #include "kern_xelp_video_irq.hpp"
+ 
+@@ -12523,6 +12524,36 @@ static void xelpVideoIRQ(void *bridge,uint64_t *events) {
+ }
+ 
+ 
++// -wex-tgl-nomc (kern_tgl_nomc.hpp). Both sites must hold their native bytes
++// before either is written; a failed write undoes the sites already written,
++// so the donor is never left with one of the two edits. Publishes TGLNoMCReady.
++static __attribute__((noinline)) bool tglInstallNoMC(KernelPatcher &patcher,KernelPatcher::KextInfo *kext,size_t index,
++                                                     mach_vm_address_t address,size_t size) {
++ auto base=reinterpret_cast<uint8_t *>(address);
++ bool ok=size>TGLNoMC::End &&
++  patcher.solveSymbol<mach_vm_address_t>(index,"__ZN16IntelAccelerator19populateAccelConfigEP13IOAccelConfig",address,size)==address+0x270E8 &&
++  patcher.solveSymbol<mach_vm_address_t>(index,"__ZN21IntelTGLMemoryManager31newUnifiedAddressRangeAllocatorEP11IGAccelTask",address,size)==address+0x4BED8 &&
++  TGLNoMC::state(base,size)==TGLNoMC::Original;
++ patcher.clearError();
++ unsigned written=0;
++ for(const auto &s:TGLNoMC::Sites) {
++  if(!ok)break;
++  KernelPatcher::LookupPatch patch {kext,s.find,s.replace,s.length,1};
++  patcher.applyLookupPatch(&patch,base+s.offset,s.length+1);
++  ok=patcher.getError()==KernelPatcher::Error::NoError && !memcmp(base+s.offset,s.replace,s.length);
++  patcher.clearError();
++  if(ok)++written;
++ }
++ ok=ok && TGLNoMC::state(base,size)==TGLNoMC::Patched;
++ if(!ok)for(unsigned i=0;i<written;++i) {
++  const auto &s=TGLNoMC::Sites[i];
++  KernelPatcher::LookupPatch undo {kext,s.replace,s.find,s.length,1};
++  patcher.applyLookupPatch(&undo,base+s.offset,s.length+1);patcher.clearError();
++ }
++ IORegistryEntry::getRegistryRoot()->setProperty("TGLNoMCReady",ok);
++ return ok;
++}
++bool tglInstallGpuRec(KernelPatcher &,size_t,mach_vm_address_t,size_t,bool,bool,bool); // -wex-tgl-gpurec
+ bool XE::processTGLAccelerator(KernelPatcher &patcher, size_t index, mach_vm_address_t address, size_t size) {
+  if(adlnDetected && tglAcceleratorRequested)dsiBackingHooksReady=processDSIBackingHooks(patcher,index,address,size);
+  // Framebuffer-only mode must never enter the donor accelerator probe.

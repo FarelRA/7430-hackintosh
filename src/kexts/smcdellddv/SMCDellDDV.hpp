@@ -1,4 +1,4 @@
-//  SMCDellDDV — read-only VirtualSMC plugin: fan RPM (+ thermal sensors as ioreg) from Dell WMI "DDV"
+//  SMCDellDDV is a read-only VirtualSMC plugin: fan RPM (+ thermal sensors as ioreg) from Dell WMI "DDV"
 //  ACPI method \_SB.AMWV.WMDV (GUID 8A42EA14-4F2A-FD45-6422-0087F7A7E608, _UID "ADDV").
 //  WMDV(0, 0x20, buf) -> Package{len, Buffer[n*3+1]}: per fan {type, rpm lo, rpm hi}, 0xFF terminator.
 //  WMDV(0, 0x22, buf) -> Package{len, Buffer[n*5+1]}: per sensor {type, now, min, max, unk}, 0xFF terminator.

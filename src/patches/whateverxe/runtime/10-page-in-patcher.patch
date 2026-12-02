@@ -1,0 +1,213 @@
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index 82ee749..b8dac30 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -4593,7 +4593,208 @@ bool XE::xelpInstallHostRPS(KernelPatcher &patcher,size_t index,mach_vm_address_
+     return ready;
+ }
+ 
++// cs_validate page-in patcher. One route pair (_cs_validate_range,
++// _cs_validate_page) serves every page table:
++//   -wex-mtl-poshfix  MTLPoshFix, TGL Metal donor (kern_mtl_posh_fix.hpp)
++//   -wex-va-nullguard VAFix::NullGuard, TGL VA plug-in (kern_va_fix.hpp)
++//   -wex-va-vfeg12    VAFix::VFEG12, TGL VA plug-in (kern_va_fix.hpp)
++// Pages are edited right after validation, as Lilu's UserPatcher does; the
++// bundles live on the data volume, so a boot-time file lookup cannot see them.
++// installPageInPatcher is the only installer: it routes at most once, and only
++// when a table can act. Each table scans only while its own switch and gate
++// hold; the patches are idempotent.
++// MTL port of vikenzo196/WhateverXe d34ded8 + c202fcb + 7726115 (2026-11-08).
++static mach_vm_address_t pageInOrgValidateRange {}, pageInOrgValidatePage {};
++static bool pageInRouted {};
++static uint32_t pageInRoutes {}; // PageFix::RangeRouted.. bits
++static uint64_t pageInRangeCalls {}, pageInPageCalls {};
++static bool mtlPoshActive {};
++static uint32_t mtlPoshPages {}, mtlPoshWriteFailures {};
++static uint64_t mtlPoshBytes {};
++// -wex-mtl-poshfix (MTLPoshFix): the TGL Metal donor's command buffer dealloc.
++static void mtlPoshScan(const void *data,uint64_t size) {
++ // The install gate only sees the command line; -wex-tgl-no-posh can still
++ // fail its own qualification. Patch nothing unless kernel POSH is really off.
++ if(!__atomic_load_n(&tglNoPOSHEnabled,__ATOMIC_ACQUIRE))return;
++ __atomic_fetch_add(&mtlPoshBytes,size,__ATOMIC_RELAXED);
++ MTLPoshFix::forEachMatch(static_cast<const uint8_t *>(data),size,[](uint8_t *at) {
++  if(MachInfo::setKernelWriting(true,KernelPatcher::kernelWriteLock)!=KERN_SUCCESS) {
++   __atomic_fetch_add(&mtlPoshWriteFailures,1U,__ATOMIC_RELAXED);return;
++  }
++  const bool done=MTLPoshFix::apply(at);
++  MachInfo::setKernelWriting(false,KernelPatcher::kernelWriteLock);
++  if(done)__atomic_fetch_add(&mtlPoshPages,1U,__ATOMIC_RELAXED);
++ });
++}
++// VA plug-in tables (kern_va_fix.hpp). Counters are laid out as VAFix::Slot.
++static bool vaNullGuardActive {}, vaVFEG12Requested {}, vaVFEG12Active {};
++static uint32_t vaNullGuardCounts[VAFix::TableSlots] {}, vaVFEG12Counts[VAFix::TableSlots] {};
++static uint32_t vaVFEG12Latch {}; // PageFix::Undecided..Committed
++// VAFix::L3WhitelistSampled | L3Whitelisted, or 0 (kern_va_fix.hpp): V1's LRI
++// to L3ALLOC 0xB134 relies on the RCS FORCE_TO_NONPRIV entry that
++// IntelAccelerator::initModeRegisters programs only when accel+0x1191 bit 0
++// is set (0x28EBA). Published, not part of the -wex-va-vfeg12 gate.
++static uint32_t vaL3Whitelist {};
++static void vaSampleL3Whitelist(const void *accelerator) {
++ const uint8_t flags=static_cast<const uint8_t *>(accelerator)[0x1191];
++ __atomic_store_n(&vaL3Whitelist,VAFix::L3WhitelistSampled|((flags&1)?VAFix::L3Whitelisted:0U),__ATOMIC_RELEASE);
++}
++static void vaFixCount(uint32_t *counts,unsigned slot,uint32_t n=1) {__atomic_fetch_add(&counts[slot],n,__ATOMIC_RELAXED);}
++// Same write window as the MTL table; PageFix::apply re-checks the window
++// under the lock (already edited by a racing validation: done, no write),
++// writes only differing bytes and verifies the replacement.
++static bool vaFixWrite(const PageFix::Anchor &a,uint8_t *at) {
++ if(MachInfo::setKernelWriting(true,KernelPatcher::kernelWriteLock)!=KERN_SUCCESS)return false;
++ const bool done=PageFix::apply(a,at);
++ MachInfo::setKernelWriting(false,KernelPatcher::kernelWriteLock);
++ return done;
++}
++// -wex-va-vfeg12 member write, same window (PageFix::applyMember). A write
++// window that cannot be opened writes nothing: like every failure before the
++// first member write it poisons the set (Armed only); after the set is
++// committed it is only counted and the page is edited at its next validation.
++static PageFix::Write vaVFEG12Write(const PageFix::Anchor &a,uint8_t *at) {
++ if(MachInfo::setKernelWriting(true,KernelPatcher::kernelWriteLock)!=KERN_SUCCESS) {
++  PageFix::poison(&vaVFEG12Latch);
++  return PageFix::Write::Failed;
++ }
++ const auto done=PageFix::applyMember(&vaVFEG12Latch,a,at);
++ MachInfo::setKernelWriting(false,KernelPatcher::kernelWriteLock);
++ return done;
++}
++static void vaFixPatched(uint32_t *counts,size_t index,const PageFix::Anchor &a) {
++ vaFixCount(counts,VAFix::Patched0+static_cast<unsigned>(index));
++ vaFixCount(counts,VAFix::Sites,a.sites);
++}
++// -wex-va-vfeg12 gate, from install state only: GPUREC register recovery
++// routed and kernel no-POSH installed (a remaining media hang then costs one
++// reset), and every present validator routed (a page validated through an
++// unrouted path would stay unedited and split the set).
++static bool vaVFEG12Gate() {
++ return __atomic_load_n(&tglGpuRecRegistersEnabled,__ATOMIC_ACQUIRE) && __atomic_load_n(&tglNoPOSHEnabled,__ATOMIC_ACQUIRE) &&
++  PageFix::routesComplete(__atomic_load_n(&pageInRoutes,__ATOMIC_ACQUIRE));
++}
++// offset: file offset of data[0]. A table edits an anchor only at its own
++// file offset; elsewhere it only counts the hit.
++static void vaFixScan(uint64_t offset,const void *data,uint64_t size) {
++ const auto bytes=static_cast<const uint8_t *>(data);
++ // -wex-va-nullguard: three independent anchors, no gate beyond the switch.
++ if(vaNullGuardActive)PageFix::scan(VAFix::NullGuard,VAFix::NullGuardAnchors,bytes,size,offset,PageFix::findByte,[](size_t i,uint8_t *at,bool pinned) {
++  if(PageFix::single(pinned)!=PageFix::Action::Patch) {vaFixCount(vaNullGuardCounts,VAFix::OffsetMismatch);return;}
++  if(!vaFixWrite(VAFix::NullGuard[i],at)) {vaFixCount(vaNullGuardCounts,VAFix::WriteFailures);return;}
++  vaFixPatched(vaNullGuardCounts,i,VAFix::NullGuard[i]);
++ });
++ // -wex-va-vfeg12: one latched set of two pages (kern_va_fix.hpp). The
++ // first pinned hit decides from vaVFEG12Gate; an unpinned hit is only
++ // counted; a write failure poisons the set only before any member write.
++ if(vaVFEG12Active)PageFix::scan(VAFix::VFEG12,VAFix::VFEG12Anchors,bytes,size,offset,PageFix::findByte,[](size_t i,uint8_t *at,bool pinned) {
++  switch(PageFix::member(&vaVFEG12Latch,vaVFEG12Gate(),pinned)) {
++   case PageFix::Action::SkipOffset:vaFixCount(vaVFEG12Counts,VAFix::OffsetMismatch);return;
++   case PageFix::Action::SkipGate:vaFixCount(vaVFEG12Counts,VAFix::GateSkips);return;
++   case PageFix::Action::Patch:break;
++  }
++  switch(vaVFEG12Write(VAFix::VFEG12[i],at)) {
++   case PageFix::Write::Done:vaFixPatched(vaVFEG12Counts,i,VAFix::VFEG12[i]);return;
++   case PageFix::Write::Skipped:vaFixCount(vaVFEG12Counts,VAFix::GateSkips);return;
++   case PageFix::Write::Failed:vaFixCount(vaVFEG12Counts,VAFix::WriteFailures);return;
++  }
++ });
++}
++// Every validated range or page goes to each active table. clean: the range
++// matched its signature (no tainted subrange); the VA tables need it.
++static void pageInScan(uint64_t offset,const void *data,uint64_t size,bool clean) {
++ if(mtlPoshActive)mtlPoshScan(data,size);
++ if(clean && (vaNullGuardActive || vaVFEG12Active))vaFixScan(offset,data,size);
++}
++// xnu bsd/kern/ubc_subr.c: boolean_t cs_validate_range(vnode_t, memory_object_t,
++// memory_object_offset_t page_offset, const void *data, vm_size_t, unsigned
++// *tainted). page_offset is the file offset of data[0] (the blob lookup in
++// cs_validate_hash compares it with csb_base_offset/csb_end_offset).
++static boolean_t pageInValidateRange(void *vp,void *pager,uint64_t offset,const void *data,uint64_t size,unsigned *tainted) {
++ const auto res=FunctionCast(pageInValidateRange,pageInOrgValidateRange)(vp,pager,offset,data,size,tainted);
++ __atomic_fetch_add(&pageInRangeCalls,1ULL,__ATOMIC_RELAXED);
++ if(res)pageInScan(offset,data,size,!(tainted && *tainted));
++ return res;
++}
++// xnu bsd/kern/ubc_subr.c: void cs_validate_page(vnode_t, memory_object_t,
++// memory_object_offset_t, const void *data, int *validated_p, int *tainted_p,
++// int *nx_p). The vm_fault x86 path validates 4K pages here; the result is the
++// validated_p out-parameter, not a return value. Forward all seven arguments.
++static void pageInValidatePage(void *vp,void *pager,uint64_t offset,const void *data,int *validated,int *tainted,int *nx) {
++ FunctionCast(pageInValidatePage,pageInOrgValidatePage)(vp,pager,offset,data,validated,tainted,nx);
++ __atomic_fetch_add(&pageInPageCalls,1ULL,__ATOMIC_RELAXED);
++ if(validated && *validated && !(tainted && *tainted))pageInScan(offset,data,PageFix::PageSize,true);
++}
++static bool mtlPoshSerialize(void *,void *,OSSerialize *serializer) {
++ // version 3: ready mask (1 range, 2 page; 0 while the MTL table is off),
++ // patched sites, write failures, range calls, page calls, validated bytes
++ const uint64_t routes=mtlPoshActive?(__atomic_load_n(&pageInRoutes,__ATOMIC_RELAXED)&(PageFix::RangeRouted|PageFix::PageRouted)):0;
++ const uint64_t q[7] {3,routes,
++  __atomic_load_n(&mtlPoshPages,__ATOMIC_RELAXED),__atomic_load_n(&mtlPoshWriteFailures,__ATOMIC_RELAXED),
++  __atomic_load_n(&pageInRangeCalls,__ATOMIC_RELAXED),__atomic_load_n(&pageInPageCalls,__ATOMIC_RELAXED),
++  __atomic_load_n(&mtlPoshBytes,__ATOMIC_RELAXED)};
++ auto d=OSData::withBytes(q,sizeof(q));if(!d)return false;
++ const bool ok=d->serialize(serializer);d->release();return ok;
++}
++// WEXVAFix (layout in kern_va_fix.hpp): ready mask, VFEG12 latch, counters.
++static bool vaFixSerialize(void *,void *,OSSerialize *serializer) {
++ const uint32_t ready=__atomic_load_n(&pageInRoutes,__ATOMIC_RELAXED)|(vaNullGuardActive?VAFix::NullGuardActive:0U)|
++  (vaVFEG12Requested?VAFix::VFEG12Requested:0U)|(vaVFEG12Active?VAFix::VFEG12Active:0U)|
++  (vaVFEG12Active && vaVFEG12Gate()?VAFix::VFEG12Gate:0U)|__atomic_load_n(&vaL3Whitelist,__ATOMIC_ACQUIRE);
++ uint32_t out[VAFix::Words] {VAFix::Version,ready,__atomic_load_n(&vaVFEG12Latch,__ATOMIC_RELAXED)};
++ for(unsigned i=0;i<VAFix::TableSlots;++i) {
++  out[VAFix::Header+i]=__atomic_load_n(&vaNullGuardCounts[i],__ATOMIC_RELAXED);
++  out[VAFix::Header+VAFix::TableSlots+i]=__atomic_load_n(&vaVFEG12Counts[i],__ATOMIC_RELAXED);
++ }
++ auto d=OSData::withBytes(out,sizeof(out));if(!d)return false;
++ const bool ok=d->serialize(serializer);d->release();return ok;
++}
++// The only installer of the page-in routes; processKernel calls it once and
++// pageInRouted keeps a second call from routing again.
++static void installPageInPatcher(KernelPatcher &patcher) {
++ if(pageInRouted)return;
++ const bool mtl=checkKernelArgument("-wex-mtl-poshfix"),noPOSH=checkKernelArgument("-wex-tgl-no-posh");
++ // MTL requires -wex-tgl-no-posh on the same command line: the only reported
++ // 9A49 restart storm with this patch ran with kernel POSH contexts enabled.
++ // Without it the table stays off; WEXMTLPoshFixNeedsNoPOSH says why its mask
++ // stays 0.
++ mtlPoshActive=mtl && noPOSH;
++ vaNullGuardActive=checkKernelArgument("-wex-va-nullguard");
++ // VFEG12 needs -wex-tgl-gpurec and -wex-tgl-no-posh requested here; their
++ // install state is checked by vaVFEG12Gate when the first page is seen.
++ vaVFEG12Requested=checkKernelArgument("-wex-va-vfeg12");
++ vaVFEG12Active=vaVFEG12Requested && noPOSH && checkKernelArgument("-wex-tgl-gpurec");
++ auto root=IORegistryEntry::getRegistryRoot();
++ if(mtl && !noPOSH)root->setProperty("WEXMTLPoshFixNeedsNoPOSH",true);
++ if(mtlPoshActive || vaNullGuardActive || vaVFEG12Active) {
++  pageInRouted=true;
++  uint32_t routes=0;
++  if(patcher.solveSymbol(KernelPatcher::KernelID,"_cs_validate_range"))routes|=PageFix::RangePresent;
++  patcher.clearError();
++  if(patcher.solveSymbol(KernelPatcher::KernelID,"_cs_validate_page"))routes|=PageFix::PagePresent;
++  patcher.clearError();
++  KernelPatcher::RouteRequest range {"_cs_validate_range",pageInValidateRange,pageInOrgValidateRange};
++  if(patcher.routeMultipleLong(KernelPatcher::KernelID,&range,1) && pageInOrgValidateRange)routes|=PageFix::RangeRouted;
++  patcher.clearError();
++  KernelPatcher::RouteRequest page {"_cs_validate_page",pageInValidatePage,pageInOrgValidatePage};
++  if(patcher.routeMultipleLong(KernelPatcher::KernelID,&page,1) && pageInOrgValidatePage)routes|=PageFix::PageRouted;
++  patcher.clearError();
++  __atomic_store_n(&pageInRoutes,routes,__ATOMIC_RELEASE);
++ }
++ if(mtl)if(auto s=OSSerializer::forTarget(nullptr,mtlPoshSerialize)) {
++  root->setProperty("WEXMTLPoshFix",s);s->release();
++ }
++ // Published only when a VA switch is given. WEXVAFixReady: a VA table is
++ // active and every present validator is routed.
++ if(vaNullGuardActive || vaVFEG12Requested) {
++  root->setProperty("WEXVAFixReady",(vaNullGuardActive || vaVFEG12Active) &&
++   PageFix::routesComplete(__atomic_load_n(&pageInRoutes,__ATOMIC_RELAXED)));
++  if(auto s=OSSerializer::forTarget(nullptr,vaFixSerialize)) {root->setProperty("WEXVAFix",s);s->release();}
++ }
++}
++
+ void XE::processKernel(KernelPatcher &patcher, DeviceInfo *info) {
++	installPageInPatcher(patcher);
+ 	// This must precede tglLoadHDMIWiring, tglPrepareMMIOUC and TGL FIA reads.
+ 	auto physicalGPU = OSDynamicCast(IOPCIDevice, info->videoBuiltin);
+ 	selectProfile(XELP::deviceProfile(physicalGPU));

@@ -1,0 +1,371 @@
+diff --git a/WhateverXe/kern_display13_edp_blank.hpp b/WhateverXe/kern_display13_edp_blank.hpp
+new file mode 100644
+index 0000000..811d631
+--- /dev/null
++++ b/WhateverXe/kern_display13_edp_blank.hpp
+@@ -0,0 +1,106 @@
++// -wex-edp-blank (only together with -wex-edp-keep): display sleep for the
++// kept firmware eDP link without running the donor's Doze -> Wake transition.
++// That transition stops the link, runs a complete mode set and leaves OLED
++// eDP 1.4 panels (Samsung ATNA family) dark. Instead, keep the pipe,
++// transcoder and link running and only stop scanning out: Doze clears the
++// primary plane and cursor enables (the pipe then emits its black background,
++// an OLED emits no light), Wake restores them.
++// System sleep stays the donor's: Off is entered through prepareToEnterSleep
++// and left through prepareToExitSleep, which own IOGraphics' sleep/wake
++// handshake, and the display hardware comes back reset.
++// First implemented and verified on a Galaxy Book3 Ultra by vikenzo196
++// (fork commit 4c2a262); the same idea as the "backlight only" DPMS of
++// NootedGreen. Plane/cursor registers are latched by the following SURF/BASE write.
++#ifndef kern_display13_edp_blank_hpp
++#define kern_display13_edp_blank_hpp
++#include <stdint.h>
++
++namespace Display13EDPBlank {
++constexpr uint32_t PlaneCtl=0x70180, PlaneSurf=0x7019C; // PLANE_CTL_1_A / PLANE_SURF_1_A
++constexpr uint32_t CurCtl=0x70080, CurBase=0x70084;     // CUR_CTL_A / CUR_BASE_A
++constexpr uint32_t PlaneEnable=0x80000000U;
++constexpr uint32_t CursorMode=0x27; // MCURSOR_MODE_MASK; 0 disables the cursor.
++// The scanout chain a blank keeps running: TRANSCONF_A, the panel DDI's
++// DDI_BUF_CTL and the panel power sequencer's PP_STATUS.
++constexpr uint32_t TransConf=0x70008, PPStatus=0xC7200;
++constexpr uint32_t ddiBufCtl(uint32_t ddi) {return 0x64000+0x100*ddi;}
++// Donor framebuffer power states.
++constexpr uint32_t Off=0, Doze=1, Wake=2;
++
++// Why a blank was released without a register write.
++enum class Reason : uint32_t { None, SystemSleep, NotRunning, NotScannedOut };
++struct State {
++    bool blanked {};
++    uintptr_t fb {};              // The framebuffer whose panel is blanked.
++    uint32_t plane {}, cursor {}; // Values seen when blanking.
++    uint32_t blanks {}, unblanks {}, releases {}, sleepReleases {};
++    Reason lastRelease {};
++};
++enum class Action : uint32_t { Native, Blank, Unblank, Keep, Release };
++struct Decision {
++    Action action;
++    Reason reason;
++};
++
++// The pipe, the panel's DDI and the panel power are on. A reset or unpowered
++// display reads 0 (or all ones): after a system sleep or a hibernation the
++// software state can still describe the adopted boot panel.
++template<class IO> bool running(IO &io,uint32_t ddi,uint32_t (&seen)[3]) {
++    seen[0]=io.read(TransConf);seen[1]=ddi<9 ? io.read(ddiBufCtl(ddi)) : UINT32_MAX;seen[2]=io.read(PPStatus);
++    for(auto value:seen)if(value==UINT32_MAX)return false;
++    return (seen[0]&0xC0000000U)==0xC0000000U && (seen[1]&0x80000000U) && (seen[2]&0x80000000U);
++}
++
++// eligible: the framebuffer's path is the adopted boot panel path, attached,
++// and its latest mode-set decision kept the link (software state).
++// scanout: pipe A still drives the adopted boot panel path (software state).
++// live: the hardware agrees (running above).
++// owner: the framebuffer is the one whose panel is blanked.
++// current: the donor's recorded power state, requested: the new one.
++inline Decision decide(bool eligible,bool scanout,bool live,bool owner,uint32_t current,uint32_t requested,bool blanked) {
++    // Another framebuffer (an external display, an offline connector) never
++    // touches the blanked panel: only the panel's own callback brings it back.
++    if(blanked && !owner)return {Action::Native,Reason::None};
++    // System sleep and its wake are the donor's, and a blank never spans them.
++    if(requested==Off || current==Off)
++        return blanked ? Decision{Action::Release,Reason::SystemSleep} : Decision{Action::Native,Reason::None};
++    if(blanked) {
++        // Nothing left to restore: pipe A no longer scans the panel out, or
++        // the hardware stopped under the software state.
++        if(!scanout)return {Action::Release,Reason::NotScannedOut};
++        if(!live)return {Action::Release,Reason::NotRunning};
++        // The panel's own wake never leaves it dark, kept link or not.
++        if(requested==Wake)return {Action::Unblank,Reason::None};
++        return {eligible && requested<Wake && current<=Wake ? Action::Keep : Action::Native,Reason::None};
++    }
++    if(!eligible || !live || requested>Wake || current>Wake)return {Action::Native,Reason::None};
++    if(requested==Doze)return {Action::Blank,Reason::None};
++    // Already awake: nothing to do. A wake from a native doze stays native.
++    return {current==Wake ? Action::Keep : Action::Native,Reason::None};
++}
++
++template<class IO> void blank(IO &io,State &s) {
++    s.plane=io.read(PlaneCtl);s.cursor=io.read(CurCtl);
++    io.write(CurCtl,s.cursor&~CursorMode);io.write(CurBase,io.read(CurBase));
++    io.write(PlaneCtl,s.plane&~PlaneEnable);io.write(PlaneSurf,io.read(PlaneSurf));
++    s.blanked=true;++s.blanks;
++}
++// Restore only the enables: the donor may legitimately reprogram format,
++// tiling or cursor size while the panel is dark (a later flip or mode set).
++template<class IO> void unblank(IO &io,State &s) {
++    const auto plane=io.read(PlaneCtl);
++    io.write(PlaneCtl,plane|(s.plane&PlaneEnable));io.write(PlaneSurf,io.read(PlaneSurf));
++    const auto cursor=io.read(CurCtl);
++    if(!(cursor&CursorMode) && (s.cursor&CursorMode)) {
++        io.write(CurCtl,(cursor&~CursorMode)|(s.cursor&CursorMode));io.write(CurBase,io.read(CurBase));
++    }
++    s.blanked=false;s.fb=0;++s.unblanks;
++}
++// Drop the blank without writing a register: the donor's own transition
++// follows, and its display disable or mode set reprograms the plane.
++inline void release(State &s,Reason reason) {
++    s.blanked=false;s.fb=0;++s.releases;s.lastRelease=reason;
++    if(reason==Reason::SystemSleep)++s.sleepReleases;
++}
++}
++#endif
+diff --git a/WhateverXe/kern_display13_framebuffer_power.inc b/WhateverXe/kern_display13_framebuffer_power.inc
+index 51964a5..9c1d926 100644
+--- a/WhateverXe/kern_display13_framebuffer_power.inc
++++ b/WhateverXe/kern_display13_framebuffer_power.inc
+@@ -7,6 +7,15 @@ uint32_t XE::wrapDisplay13SetPowerState(IOService *fb,uint32_t state) {
+     bool notifyWake=false;
+     bool nativePowerOn=false;
+     recordDSIClient(fb,9,state,UINT32_MAX);
++    // -wex-edp-blank: display sleep of the kept eDP panel path scans nothing
++    // out instead of running the donor's power transition (link stop, retraining).
++    if(!callbackXE->adlnOutputWiring.dsi) {
++        uint32_t blankResult=kIOReturnSuccess;
++        if(display13EDPBlankPower(fb,state,blankResult)) {
++            recordDSIClient(fb,9,state,blankResult);
++            return blankResult;
++        }
++    }
+     // Subscribers can re-enter clients. Serialize this transport's callback,
+     // without holding its FB mutex across notifications.
+     auto busy=callbackXE->adlnOutputWiring.dsi && fb &&
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index 69debec..e354ef3 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -93,6 +93,7 @@ void endTGLBootMode(void *path) {
+ #include "kern_adls_boot.hpp"
+ #include "kern_tgl_combo_signal.hpp"
+ #include "kern_display13_edp_keep.hpp"
++#include "kern_display13_edp_blank.hpp"
+ #include "kern_display13_edp_link.hpp"
+ #include "kern_display13_combo_phy.hpp"
+ #include "kern_display13_core.hpp"
+@@ -4841,6 +4842,7 @@ struct Display13FBPowerContext {
+     bool tcSignalReady[4] {};
+     IOLock *panelLock {};
+     Display13Panel::State panel;
++    Display13Panel::Cycle panelCycle; // Under panelLock.
+     bool panelFaulted {};
+     bool bootPanel {};
+     OSObject *firmwareLink {}; // Borrowed from the adopted path. Cleared before port stop.
+@@ -6915,7 +6917,7 @@ bool XE::wrapAlderLakeNGetOSInformation(IOService *controller) {
+ 	memcpy(reinterpret_cast<uint8_t *>(controller)+0xB48,&dcPolicy[1],sizeof(uint32_t));
+ 	s->adlnTopologyController=controller;
+  s->tglObservationController=controller;
+- display13FBPower.panel={};display13FBPower.panelFaulted=false;resetPanelDepth();
++ display13FBPower.panel={};display13FBPower.panelCycle={};display13FBPower.panelFaulted=false;resetPanelDepth();
+ 	controller->setProperty("N97FBConnectorPolicy",copy+0x20,24*Display13FBTopology::Ports);
+ 	controller->setProperty("N97FBDMCPolicy",dcPolicy,sizeof(dcPolicy));
+ 	return true;
+@@ -15069,38 +15071,185 @@ void XE::display13PanelPWMEnable(void *access) {
+  }
+  IOLockUnlock(c.lock);
+ }
++// WEXEDPPanelCycle (Display13Panel::Cycle), at every panel-on request: version 1,
++// on requests, power cycles, then for the latest request -wex-edp-keep, panel
++// on by the donor, PP_STATUS before, off result, PP_STATUS after off, on
++// result, PP_STATUS after on, microseconds off and on took.
++static void display13PanelCyclePublish(const Display13Panel::Cycle &cycle) {
++ uint32_t record[12]={1,cycle.requests,cycle.cycles};memcpy(record+3,cycle.last,sizeof(cycle.last));
++ IORegistryEntry::getRegistryRoot()->setProperty("WEXEDPPanelCycle",record,sizeof(record));
++}
++static uint32_t display13PanelElapsedUs(uint64_t since) {
++ uint64_t now=0,ns=0;clock_get_uptime(&now);absolutetime_to_nanoseconds(now-since,&ns);
++ return ns/1000>UINT32_MAX ? UINT32_MAX : uint32_t(ns/1000);
++}
+ uint32_t XE::wrapDisplay13PanelPower(void *controller,uint32_t state) {
+- auto s=callbackXE;auto &c=display13FBPower;
+- if(!s->adlnOutputWiring.panel)return FunctionCast(wrapDisplay13PanelPower,s->orgDisplay13PanelPower)(controller,state);
++ auto s=callbackXE;auto &c=display13FBPower;using Cycle=Display13Panel::Cycle;
++ const auto native=FunctionCast(wrapDisplay13PanelPower,s->orgDisplay13PanelPower);
++ if(!s->adlnOutputWiring.panel)return native(controller,state);
+  if(!c.panelLock || !c.lock || !display13PanelCapture(controller))return kIOReturnNotReady;
++ const bool keep=state==Cycle::On && display13EDPKeepActive();
+  IOLockLock(c.panelLock);
+  // Disable AUX brightness while the panel still answers AUX, before PPS off.
+  // Repeated off after a successful power-down needs no sink transaction.
+- if(c.panel.aux && state!=2) {
++ if(c.panel.aux && state!=Cycle::On) {
+   IOLockLock(c.lock);Display13FBPanelIO check{c.map};const auto status=check.read(0xC7200);IOLockUnlock(c.lock);
+   if(status==UINT32_MAX || ((status&0x80000000U) && !display13PanelAUX(controller,c.panel.brightness,2))) {
+    IOLockUnlock(c.panelLock);return kIOReturnNotReady;
+   }
+  }
+  IOLockLock(c.lock);Display13FBPanelIO io{c.map};Display13Panel::OnGate gate;
++ auto &cycle=c.panelCycle;
+  const bool owned=display13PanelTarget(controller) && display13PanelPowerReference(true);
+- const bool ready=owned && (state!=2 || gate.begin(io));
++ const bool ready=owned && (state!=Cycle::On || gate.begin(io));
++ const auto before=owned?io.read(Cycle::PPStatus):UINT32_MAX;
++ const bool cycled=ready && cycle.wanted(state,before,keep);
++ if(state==Cycle::On)cycle.begin(before,keep);
+  IOLockUnlock(c.lock);
+- const auto result=ready?FunctionCast(wrapDisplay13PanelPower,s->orgDisplay13PanelPower)(controller,state):uint32_t(kIOReturnNotReady);
++ uint32_t result=kIOReturnNotReady;
++ if(cycled) {
++  // The firmware's panel (Display13Panel::Cycle): the donor waits for it to
++  // go off, then for the power cycle delay, then for it to come on. AUX
++  // brightness goes off first, as before any other PPS off; if the panel
++  // does not take that, it is not cycled.
++  uint64_t start=0;clock_get_uptime(&start);
++  const bool auxOff=!c.panel.aux || display13PanelAUX(controller,c.panel.brightness,2);
++  cycle.last[3]=auxOff ? native(controller,Cycle::Off) : uint32_t(kIOReturnNotReady);
++  IOLockLock(c.lock);cycle.last[4]=io.read(Cycle::PPStatus);IOLockUnlock(c.lock);
++  cycle.last[7]=display13PanelElapsedUs(start);clock_get_uptime(&start);
++  result=cycle.last[5]=native(controller,state);
++  cycle.last[8]=display13PanelElapsedUs(start);if(auxOff)++cycle.cycles;
++ }
++ else if(ready)result=native(controller,state);
+  IOLockLock(c.lock);
+  // Always restore the workaround before releasing our PG, also after failed on.
+  const bool restored=!owned || gate.finish(io);
+  bool ok=ready && restored;
+  if(owned) {
+-  const auto status=io.read(0xC7200);
+-  ok=ok && status!=UINT32_MAX && (state==2 ? (status&0x80000000U)!=0 : !(status&0x80000000U));
++  const auto status=io.read(Cycle::PPStatus);
++  if(state==Cycle::On)cycle.last[6]=status;
++  ok=ok && status!=UINT32_MAX && (state==Cycle::On ? (status&Cycle::PPOn)!=0 : !(status&Cycle::PPOn));
+   ok=display13PanelPowerReference(false) && ok;
+  }
+  if(!ok)c.panelFaulted=true;
++ cycle.finish(state,ok);const auto published=cycle;
+  IOLockUnlock(c.lock);IOLockUnlock(c.panelLock);
++ if(state==Cycle::On)display13PanelCyclePublish(published);
+  return ok?result:uint32_t(kIOReturnNotReady);
+ }
+ 
++// -wex-edp-blank (Display13EDPBlank), on top of -wex-edp-keep: the power callback
++// of the boot panel path whose latest mode-set decision kept the link does not
++// run the donor's Wake -> Doze -> Wake transition (it stops the link, runs a
++// complete mode set and leaves an OLED eDP 1.4 panel dark). It only
++// clears/restores the primary plane and cursor enables of pipe A and records
++// the new power state (+0x4284), as the DSI power path does. Any other
++// framebuffer, or a path whose link was not kept, takes the donor's own
++// transition and never touches pipe A; the blanked panel's own next callback
++// always brings it back.
++// System sleep is the donor's. Off (0) is entered through prepareToEnterSleep
++// and left through prepareToExitSleep, which own IOGraphics' sleep/wake
++// handshake; a blank skipping them leaves WindowServer waiting in IOGraphics
++// after the wake. A request for Off, or one leaving it, releases the blank
++// without a register write. A blank recorded Doze over a pipe that still
++// runs: the donor gets Wake back, so that its Wake -> Off also runs
++// prepareToExitWake (display off, panel power-down) before
++// prepareToEnterSleep, as for a sleep from an awake display.
++// Unblank and keep also need the hardware: TRANSCONF_A enabled and active,
++// the panel DDI's buffer enabled and the panel powered. After a reset under
++// the software state (a sleep or hibernation the callbacks did not see) the
++// blank is released without a register write and the donor's own transition
++// follows.
++// WEXEDPBlank (uint32_t[16], the panel's framebuffer only): version 3,
++// requested state, previous state, eligible, action (0 donor, 1 blank,
++// 2 unblank, 3 nothing to do, 4 release), blanks, unblanks, plane and cursor
++// control seen when blanking, releases (blank dropped without a register
++// write), flags (bit0 the framebuffer owns the blank, bit1 pipe A drives the
++// boot panel path, bit2 the scanout chain runs, bit3 Wake handed back to the
++// donor for its system sleep), last release reason
++// (1 system sleep, 2 scanout chain stopped, 3 panel no longer on pipe A),
++// releases for system sleep, then TRANSCONF_A, DDI_BUF_CTL and PP_STATUS as
++// read by this callback (all ones when not read).
++// WEXEDPBlankReady: the flag, the keep decision hook and a native eDP panel.
++static bool display13EDPBlankRequested() {
++ static int v=-1;if(v<0)v=display13EDPKeep() && checkKernelArgument("-wex-edp-blank") ? 1 : 0;
++ return v==1;
++}
++static Display13EDPBlank::State display13EDPBlankState;
++bool XE::display13EDPBlankReady() {
++ auto s=callbackXE;auto &c=display13FBPower;
++ return display13EDPBlankRequested() && s && c.lock && c.map && s->orgDisplay13RegsNeedUpdate &&
++  s->adlnOutputWiring.panel && !s->adlnOutputWiring.dsi;
++}
++void XE::display13EDPBlankPublishReady() {
++ static bool published=false;
++ if(published || !display13EDPBlankRequested())return;
++ published=true;
++ IORegistryEntry::getRegistryRoot()->setProperty("WEXEDPBlankReady",display13EDPBlankReady());
++}
++bool XE::display13EDPBlankPower(IOService *fb,uint32_t state,uint32_t &result) {
++ namespace B=Display13EDPBlank;
++ display13EDPBlankPublishReady();
++ auto s=callbackXE;auto &c=display13FBPower;auto &b=display13EDPBlankState;
++ if(!display13EDPBlankRequested() || !s || !c.lock || !c.map || !fb || s->adlnOutputWiring.dsi)return false;
++ B::Decision decision {B::Action::Native,B::Reason::None};
++ bool eligible=false,owner=false,panel=false,scanout=false,live=false,handled=false,woken=false;
++ uint32_t current=UINT32_MAX,seen[3]={UINT32_MAX,UINT32_MAX,UINT32_MAX};
++ if(s->ownedDisplay13Framebuffer(fb)) {
++  IOLockLock(c.lock);
++  owner=b.blanked && b.fb==reinterpret_cast<uintptr_t>(fb);
++  const auto base=c.map->getVirtualAddress();
++  struct IO {
++   uintptr_t base;
++   uint32_t read(uint32_t o) {return *reinterpret_cast<volatile uint32_t *>(base+o);}
++   void write(uint32_t o,uint32_t v) {*reinterpret_cast<volatile uint32_t *>(base+o)=v;}
++  } io {base};
++  auto path=Display13FBMemory::singlePath<OSObject *>(fb);
++  if(base && c.map->getLength()==0x1000000 && path && path->getMetaClass()->getClassSize()>=0x3730) {
++   current=Display13FBMemory::field<uint32_t>(fb,0x4284);
++   // Pipe A still drives the adopted boot panel path; eligible: attached, and
++   // its latest mode-set decision kept the firmware's link.
++   panel=c.bridge.bootPath==reinterpret_cast<uintptr_t>(path);
++   scanout=panel && c.bootPanel && c.bridge.bootAdopted && !c.bridge.state.faulted && !c.bridge.state.suspended &&
++    Display13FBMemory::field<void *>(path,0x3648) && !Display13FBMemory::field<uint32_t>(path,0x3640);
++   eligible=scanout && Display13FBMemory::field<uint32_t>(path,0x3644)==2 &&
++    display13EDPKeepPath==reinterpret_cast<uintptr_t>(path);
++   if(panel)live=B::running(io,c.bridge.bootPort,seen);
++  }
++  decision=B::decide(eligible,scanout,live,owner,current,state,b.blanked);
++  if(decision.action==B::Action::Blank) {B::blank(io,b);b.fb=reinterpret_cast<uintptr_t>(fb);}
++  else if(decision.action==B::Action::Unblank)B::unblank(io,b);
++  else if(decision.action==B::Action::Release) {
++   B::release(b,decision.reason);
++   woken=decision.reason==B::Reason::SystemSleep && live && current==B::Doze;
++   if(woken)*reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(fb)+0x4284)=B::Wake;
++  }
++  handled=eligible && live &&
++   (decision.action==B::Action::Blank || decision.action==B::Action::Unblank || decision.action==B::Action::Keep);
++  if(handled)*reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(fb)+0x4284)=state;
++  IOLockUnlock(c.lock);
++ }
++ // Only the panel's own framebuffer is recorded: the others' callbacks would
++ // overwrite it at every wake.
++ if(panel || owner) {
++  const uint32_t record[16]={3,state,current,eligible,static_cast<uint32_t>(decision.action),b.blanks,b.unblanks,b.plane,b.cursor,
++   b.releases,(owner ? 1U : 0U)|(scanout ? 2U : 0U)|(live ? 4U : 0U)|(woken ? 8U : 0U),static_cast<uint32_t>(b.lastRelease),b.sleepReleases,
++   seen[0],seen[1],seen[2]};
++  IORegistryEntry::getRegistryRoot()->setProperty("WEXEDPBlank",const_cast<uint32_t *>(record),sizeof(record));
++  const auto action=decision.action;const auto reason=decision.reason;
++  SYSLOG("igfx","eDP blank: power state %u -> %u (%s)",current,state,
++   action==B::Action::Blank ? "blanked" : action==B::Action::Unblank ? "unblanked" :
++   action==B::Action::Keep ? "unchanged" :
++   reason==B::Reason::SystemSleep ? (woken ? "released for system sleep, donor from wake" : "released for system sleep, donor") :
++   reason==B::Reason::NotRunning ? "released, scanout chain stopped, donor" :
++   reason==B::Reason::NotScannedOut ? "released, panel not on pipe A, donor" : "donor");
++ }
++ // Not ours (or no longer ours after an unblank): the donor's own transition.
++ if(!handled)return false;
++ result=kIOReturnSuccess;
++ return true;
++}
++
+ // Shared exact-donor panel corrections; physical adapters own admission.
+ void XE::processNativePanel(KernelPatcher &patcher,size_t index,mach_vm_address_t address,size_t size) {
+ 			{
+diff --git a/WhateverXe/kern_xe.hpp b/WhateverXe/kern_xe.hpp
+index e46b447..5c61dc3 100644
+--- a/WhateverXe/kern_xe.hpp
++++ b/WhateverXe/kern_xe.hpp
+@@ -569,6 +569,12 @@ private:
+  static void display13PanelPWMEnable(void *access);
+  static void display13PanelPWMPeriod(void *access);
+  static uint32_t wrapDisplay13PanelPower(void *controller,uint32_t state);
++ // -wex-edp-blank: display sleep of the kept panel link without the donor's power
++ // transition (kern_display13_edp_blank), run instead of the power callback.
++ static bool display13EDPBlankPower(IOService *fb,uint32_t state,uint32_t &result);
++ static bool display13EDPKeepActive();
++ static bool display13EDPBlankReady();
++ static void display13EDPBlankPublishReady();
+  static void resetPanelDepth();
+  static void cachePanelDepth(void *port,uint32_t block,const uint8_t *data,uint32_t result);
+  void processNativePanel(KernelPatcher &patcher,size_t index,mach_vm_address_t address,size_t size);

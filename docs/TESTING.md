@@ -10,8 +10,8 @@ unit.
 | Subsystem | Expected | Status |
 |---|---|---|
 | Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes | **Verified in CI** |
-| OpenCore boot | picker appears, recovery starts, ACPI loads without `AE_ALREADY_EXISTS` | **Pass** — `macOS Base System` |
-| Graphics / Metal | Iris Xe accelerated, Metal supported | **Recovery only** — display works, no acceleration yet |
+| OpenCore boot | picker appears, recovery starts, ACPI loads without `AE_ALREADY_EXISTS` | **Pass** with `macOS Base System` |
+| Graphics / Metal | Iris Xe accelerated, Metal supported | **Recovery only**. The display works, but acceleration is absent |
 | Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | **Display pass**; brightness not tested |
 | Audio | speakers, headphone jack, internal/headset mic | Not tested |
 | Boot chime | audible chime on a cold boot, before the picker times out | AudioDxe + `Resources/Audio` enabled; needs hardware test |
@@ -115,12 +115,12 @@ system_profiler SPBluetoothDataType
 | Wi-Fi | AX211 seen, WPA2/WPA3 connect, 5 GHz, `itlwm_he=1` (Wi-Fi 6) |
 | WPA3 | `-itlwmwpa3` set; a WPA3-Personal (SAE/H2E) AP joins |
 | Throughput | ~300+ Mbps down on 5 GHz with `-itlawdlnocoexmulti` |
-| AirDrop | Mac ↔ iPhone, 1–4 s to connect; Handoff/Universal Clipboard |
+| AirDrop | Mac ↔ iPhone, 1-4 s to connect; Handoff/Universal Clipboard |
 | AWDL | `ifconfig awdl0` exists, `ItlwmAWDLBuildCheck` in ioreg |
 | Experimental AirDrop | `-itlawdlamsdurx`, `-itlawdlamsdutx`, `-itlawdlpeerhandoff`, `-btleadvnodupfilter` in boot-args; `ITLAWDLAmsduRx`/`Tx` and `ITLAWDLCoexPeerHandoff*` in ioreg |
 | BTLEAdvFixup | loaded, `-btleadv` in boot-args, no panic at boot |
 | Bluetooth | AX211 appears, mouse/keyboard/TWS pair |
-| Boot stall | if Wi-Fi never scans, toggle it once — upstream issue #20 |
+| Boot stall | if Wi-Fi never scans, toggle it once. Upstream issue #20 covers this stall |
 
 If AirDrop fails after a macOS update, boot once without `-btleadv` before
 updating, then re-enable it.

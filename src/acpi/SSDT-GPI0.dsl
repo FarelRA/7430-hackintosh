@@ -1,5 +1,5 @@
 /*
- * SSDT-GPI0 — keep the Intel GPIO controller (INTC1055) present under Darwin.
+ * SSDT-GPI0 keeps the Intel GPIO controller (INTC1055) present under Darwin.
  *
  * The DSDT's GPI0._STA returns 0x08 (present but not enabled/decoding) when
  * GPHD == 1, which hides the controller from VoodooGPIO.  Force 0x0F on macOS.

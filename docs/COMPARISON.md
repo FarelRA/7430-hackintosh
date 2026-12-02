@@ -3,19 +3,19 @@
 The decision log for the two other 7430 EFIs. Start at the
 [README](../README.md); the resulting design is in [DESIGN](DESIGN.md).
 
-Two other 7430 EFIs exist. Both were read file-by-file on 2026-11-30 and
-every choice was ruled on. This page is the decision log.
+Two other 7430 EFIs exist. This page records the ruling on each choice that
+differs from them.
 
 - **Reference A (primary):** [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
-  — i7-1265U, `46A8`, Tahoe 26.7.1 (25G241), BIOS 1.41.0. Same SKU; this
-  build was checked on BIOS 1.44.0. Docs:
+  runs an i7-1265U, `46A8`, Tahoe 26.7.1 (25G241), BIOS 1.41.0. Same SKU; the
+  7430 this build targets runs BIOS 1.44.0. Docs:
   [KEXTS](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/KEXTS.md),
   [ACPI](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/ACPI.md),
   [BOOT-ARGS](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/BOOT-ARGS.md),
   [SLEEP](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/SLEEP.md),
   [known issues](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/MASALAH.md).
 - **Reference B:** [NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI)
-  — i7-1270P, `46A6`, Tahoe 26.7.3. Different GPU, audio codec and touchpad;
+  runs an i7-1270P, `46A6`, Tahoe 26.7.3. Different GPU, audio codec and touchpad;
   used for its `UTBMap.kext` and AppleALC path.
 
 ## Final rulings
@@ -49,7 +49,7 @@ every choice was ruled on. This page is the decision log.
 AirDrop, Handoff, Universal Clipboard and push working.
 
 - **0.7.0-beta.1**, Tahoe build, built from source at the pinned commit.
-- `BTLEAdvFixup` **replaces `IntelBTPatcher`** — both hook the same function
+- `BTLEAdvFixup` **replaces `IntelBTPatcher`**, because both hook the same function
   and Lilu panics if two plugins do.
 - From 0.7.0-alpha.2 the AirDrop flag set is on by default, so the EFI only
   needs `-btleadv -itlawdlnocoexmulti itlwm_he=1`, plus the non-test
@@ -67,31 +67,31 @@ applied at build time; the build fails if it does not match.
 ### Input: VoodooPS2 shutfix
 On Dell's EC-emulated 8042 a warm restart from macOS leaves the controller in
 macOS's state: the keyboard is dead in the BIOS/picker until a cold boot.
-`src/patches/voodoops2-shutfix.patch` hands the 8042 back in firmware state.
+`src/patches/voodoops2/input/ps2-shutdown-state-fix.patch` hands the 8042 back in firmware state.
 
 ### Sleep: CPUID spoof + WEX csb-resync
 Without an Ice Lake CPUID, XCPM stops at core C6, the package stays at PC6 and
-S0ix residency is 0 %. With it the same machine reports PC10 97–99 % and
+S0ix residency is 0 %. With it the same machine reports PC10 97 to 99 % and
 ~0.9 W asleep.
 
 - `Kernel > Emulate`: Ice Lake-U `0x000706E5` + mask. Leaf `0x1A` is not
   masked, so hybrid topology stays real.
 - `-s0ixnogpureset`, `npci=0x2000`.
 - **WhateverXe 0.8.7 has no `-wex-s0-csb-resync`.** This build uses 0.8.7 +
-  `src/patches/whateverxe-csb-resync.patch` (brandonedley, WEX #203) and assert
-  that the string is in the binary.
+  `src/patches/whateverxe/power/01-deep-idle-csb-retention.patch`
+  (brandonedley, WEX #203) and asserts that the string is in the binary.
 - **WhateverXe 0.8.7 has no eDP 1.4 optional-rate handling.** This build adds
-  `src/patches/whateverxe-edp.patch`, built on instinct457's
+  `src/patches/whateverxe/display/`, built on instinct457's
   `display13-edp-keep-086` branch: it translates the panel's
   `SUPPORTED_LINK_RATES` table into the legacy codes the donor reads, writes
   `LINK_RATE_SET` before `LINK_BW_SET = 0`, and adds the firmware-trained
   `-wex-edp-keep` mode.
 - **WhateverXe 0.8.7 has no Tiger Lake GPU-reset recovery.** This build adds
-  `src/patches/whateverxe-tgl-stability.patch` (SaqibAlMalik `tgl-stability`,
-  WEX #109): `-wex-tgl-gpurec` restores the registers a GDRST wipes,
-  `-wex-tgl-gpurec-halt` halts the sibling engine first, `-wex-tgl-stampfix`
-  completes an orphaned stamp on an idle engine, and `-wex-va-nullguard` skips
-  empty VA renderer slots. The patch keeps its CPU tests and the build asserts
+  `src/patches/whateverxe/graphics/07-gpu-reset-recovery.patch`
+  (SaqibAlMalik `tgl-stability`, WEX #109): `-wex-tgl-gpurec` restores the
+  registers a GDRST wipes, `-wex-tgl-gpurec-halt` halts the sibling engine
+  first, `-wex-tgl-stampfix` completes an orphaned stamp on an idle engine, and
+  `-wex-va-nullguard` skips empty VA renderer slots. The build asserts
   `-wex-tgl-gpurec` is in the binary.
 - **Not copied:** upstream keeps sleep off by default (`pmset disablesleep 1`)
   because it tested only 30 minutes. This build enables it and turns on the
@@ -106,7 +106,7 @@ Adopted; `CpuTopologyRebuild` is gone.
 Stock `SMCDellSensors` exposes no fan RPM on this generation. Reference A's
 `SMCDellDDV` is a read-only VirtualSMC plugin that reads Dell WMI
 `\_SB.AMWV.WMDV` (`F0Ac`, `TA0P`, `TA1P`, `TMA1`, `TZ0C`, `TZ1C`) on its own
-workloop. Source vendored in `src/kexts/SMCDellDDV-src/` and built in CI.
+workloop. Source vendored in `src/kexts/smcdellddv/` and built in CI.
 
 ### DeviceProperties (merged)
 Reference A's `compatible = pci8086,a182` (ISH) and audio
@@ -168,10 +168,10 @@ Dropped.
 | `BtIdle` | private and unlicensed; Bluetooth stays powered at idle (~0.75 W) |
 | `Kernel > Block` for `IONVMeFamily` | Sequoia 24.x only; documented as a workaround, not shipped |
 
-## Docs review (2026-12-01)
+## Docs review
 
-All seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`, `KEXTS`, `MASALAH`,
-`POST-INSTALL`, `SLEEP`) were read in full and checked against this repo.
+The rulings cover all seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`,
+`KEXTS`, `MASALAH`, `POST-INSTALL`, `SLEEP`).
 
 ### Adopted
 

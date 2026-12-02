@@ -1,0 +1,595 @@
+diff --git a/WhateverXe/kern_display13_edp_keep.hpp b/WhateverXe/kern_display13_edp_keep.hpp
+new file mode 100644
+index 0000000..4941642
+--- /dev/null
++++ b/WhateverXe/kern_display13_edp_keep.hpp
+@@ -0,0 +1,121 @@
++// -wex-edp-keep: keep the firmware-trained Display13 eDP link.
++// The donor answers the first panel mode set with a complete mode set: it
++// stops the firmware's link and trains it again, and some panels never
++// complete that training on display 13 (the IdeaPad Slim 5 14IAH8's Samsung
++// ATNA40CT01 OLED fails channel equalization in every pattern and order).
++// When the firmware's pipe already runs exactly the requested active image
++// over a live eDP SST link in the same format, hwRegsNeedUpdate can answer
++// "no update": the donor's own same-mode branch then only switches the plane
++// and scaler to its surface ("Partial modeset"), as Linux fastboot does, and
++// never stops the link.
++// Pure comparison of the live pipe A registers with the donor's CRTCParams
++// (AppleIntelFramebufferController::SetupTimings/SetupParams/enablePipe:
++// +0x4 TRANS_DDI_FUNC_CTL, +0x10..+0x24 TRANS_HTOTAL/HBLANK/HSYNC/VTOTAL/
++// VBLANK/VSYNC, +0x28 PIPESRC), plus the receiver-caps and EDID views that
++// make the donor choose the firmware's usual eDP format (two lanes at HBR,
++// 8 bits per component) in the first place.
++#ifndef KERN_DISPLAY13_EDP_KEEP_HPP
++#define KERN_DISPLAY13_EDP_KEEP_HPP
++#include <stdint.h>
++namespace Display13EDPKeep {
++enum Reason : uint32_t {
++ NotPanel=1U<<0,  // not the panel's SST port on pipe A, or foreign objects
++ NotBoot=1U<<1,   // not the boot path WhateverXe adopted from the firmware
++ Readout=1U<<2,   // pipe registers unreadable or power changed while reading
++ NoSource=1U<<3,  // the firmware's eDP SST source is no longer running
++ PipeOff=1U<<4,   // TRANSCONF not enabled and active
++ Timing=1U<<5,    // requested active size differs from the pipe, or the
++                  // firmware scales its own source (a scaled GOP mode)
++ Format=1U<<6,    // lane count or color depth differs
++ Sink=1U<<7,      // DPCD lane status not trained (recorded only)
++ Blanking=1U<<8,  // totals or sync positions differ (recorded only: the pipe
++                  // keeps the firmware's refresh of the same active image)
++ Source=1U<<9,    // requested source size differs (recorded only: a scaled
++                  // mode of the native timing, see compare)
++};
++constexpr uint32_t Blocking=~uint32_t(Sink|Blanking|Source);
++// Registers in Live/record order: TRANS_DDI_FUNC_CTL, TRANSCONF, then the six
++// timing words and PIPESRC.
++constexpr uint32_t LiveRegisters[]={0x60400,0x70008,0x60000,0x60004,0x60008,0x6000C,0x60010,0x60014,0x6001C};
++struct Live {uint32_t func,transconf,timing[6],source;};
++struct Wanted {uint32_t func,timing[6],source;};
++inline uint32_t field(const void *base,uint32_t offset) {
++ uint32_t v;__builtin_memcpy(&v,static_cast<const uint8_t *>(base)+offset,4);return v;
++}
++inline Wanted wanted(const void *params) {
++ Wanted w{};w.func=field(params,0x4);
++ for(unsigned i=0;i<6;++i)w.timing[i]=field(params,0x10+4*i);
++ w.source=field(params,0x28);return w;
++}
++// PIPESRC bits 31:16 and 15:0 hold the source width and height minus one; the
++// source equals the active image when nothing scales it.
++inline bool sourceIsActive(const Live &live) {
++ return ((live.source>>16)&0x3FFFU)==(live.timing[0]&0x3FFFU) && (live.source&0x1FFFU)==(live.timing[3]&0x1FFFU);
++}
++// portLanes: the donor's AppleIntelPort +0x124 after setupClocks. The link
++// rate is not compared: the same-mode branch never touches the DPLL, the DDI
++// or the transcoder's M/N, so the pipe keeps the firmware's rate whatever the
++// donor computed (the IdeaPad's firmware leaves LINK_BW_SET 0x14 next to
++// LINK_RATE_SET 3; the donor picks HBR).
++// own: the latest decision on this path kept the link, so the live pipe source
++// and scaler are the donor's own. A source that differs with the same active
++// timing is a scaled mode: hwSetMode's same-mode branch (Tahoe donor, after
++// the hwRegsNeedUpdate call) compares the scaler parameters and, when they
++// differ, runs AppleIntelScaler::programPipeScaler, which writes the pipe
++// scaler, PIPESRC (the path's requested source) and re-arms the plane, with
++// the transcoder and the link untouched. Before any kept decision a source that
++// is not the active image is the firmware scaling a GOP mode: the donor's
++// cached scaler parameters do not describe it, so that stays a complete mode set.
++inline uint32_t compare(const Live &live,const Wanted &want,uint32_t portLanes,bool own=false) {
++ uint32_t reasons=0;
++ if((live.transconf&0xC0000000U)!=0xC0000000U)reasons|=PipeOff;
++ // HTOTAL/VTOTAL bits 13:0 (12:0) hold the active size minus one.
++ if((live.timing[0]&0x3FFFU)!=(want.timing[0]&0x3FFFU) || (live.timing[3]&0x1FFFU)!=(want.timing[3]&0x1FFFU))reasons|=Timing;
++ if(live.source!=want.source)reasons|=own || sourceIsActive(live) ? Source : Timing;
++ for(unsigned i=0;i<6;++i)if(live.timing[i]!=want.timing[i])reasons|=Blanking;
++ const auto lanes=((live.func>>1)&7)+1;
++ if(lanes!=portLanes || ((want.func>>1)&7)+1!=lanes || ((live.func^want.func)&0x00700000U))reasons|=Format;
++ return reasons;
++}
++// DPCD 0x202..0x204: every active lane CR, EQ and symbol lock, aligned.
++inline bool sinkTrained(const uint8_t *status,uint32_t lanes) {
++ if(!status || !lanes || lanes>4)return false;
++ for(uint32_t n=0;n<lanes;++n)if(((status[n/2]>>(4*(n&1)))&7)!=7)return false;
++ return status[2]&1;
++}
++// The panel's receiver caps as the donor's getDPCDInfo and link setup read
++// them, capped at a LINK_BW_SET code (the firmware's rate; HBR, 0x0A, for the
++// kept link): MAX_LINK_RATE in the receiver caps (0x001) and the extended caps
++// (0x2201), the eDP 1.4 SUPPORTED_LINK_RATES table (0x010, 200 kHz units,
++// ascending, 0 ends it; getDPCDInfo prefers its highest entry over
++// MAX_LINK_RATE) and the LINK_BW_SET the donor reads back and reuses (0x100).
++// At HBR setupOptimalLaneCount gives a 1920x1200@60 8 bpc mode the firmware's
++// two lanes (one at HBR2). Nothing is written to the sink.
++inline void capLinkCaps(uint32_t address,uint8_t *data,uint32_t length,uint8_t bw=0x0A) {
++ if(!data || !length || !bw)return;
++ const auto at=[&](uint32_t reg)->uint8_t *{return reg>=address && reg-address<length ? data+(reg-address) : nullptr;};
++ const uint32_t rates[]={0x001U,0x2201U,0x100U};
++ for(const auto reg:rates)if(auto b=at(reg); b && *b>bw)*b=bw;
++ for(uint32_t i=0;i<8;++i) {
++  auto lo=at(0x10+2*i),hi=at(0x11+2*i);
++  if(lo && hi && uint32_t(*lo|(*hi<<8))>1350U*bw)*lo=*hi=0;
++ }
++}
++// The panel EDID's DisplayPort color depth (EDID 1.4 video input definition,
++// bits 6:4) reported as the firmware's bits per component (6 to 12) when it
++// says more, with the checksum fixed, so AGDC policy, mode validation and the
++// mode set agree on the firmware's depth. Anything but a digital EDID 1.4
++// base block is unchanged.
++inline bool edidDepth(uint8_t *edid,uint32_t bpc) {
++ static const uint8_t header[]={0,255,255,255,255,255,255,0};
++ const uint32_t code=bpc>=6 && bpc<=12 && !(bpc&1) ? bpc/2-2 : 0;
++ if(!code || !edid || __builtin_memcmp(edid,header,sizeof(header)) || edid[18]!=1 || edid[19]<4 ||
++    !(edid[20]&0x80) || ((edid[20]>>4)&7)<=code)return false;
++ edid[20]=uint8_t((edid[20]&0x8F)|(code<<4));
++ uint32_t sum=0;for(unsigned i=0;i<127;++i)sum+=edid[i];
++ edid[127]=uint8_t(-sum);
++ return true;
++}
++inline bool edid8bpc(uint8_t *edid) {return edidDepth(edid,8);}
++}
++#endif
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index f171a24..69debec 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -92,6 +92,7 @@ void endTGLBootMode(void *path) {
+ #include "kern_adls_clock.hpp"
+ #include "kern_adls_boot.hpp"
+ #include "kern_tgl_combo_signal.hpp"
++#include "kern_display13_edp_keep.hpp"
+ #include "kern_display13_edp_link.hpp"
+ #include "kern_display13_combo_phy.hpp"
+ #include "kern_display13_core.hpp"
+@@ -7727,21 +7728,273 @@ bool XE::display13AUXReady(void *port,bool command,bool retained) {
+  Display13FBPowerIO io {c.map};return c.bridge.beginAUXCommand(io,config[0]);
+ }
+ 
++// -wex-edp-keep: keep the firmware-trained panel link (kern_display13_edp_keep,
++// wrapDisplay13RegsNeedUpdate). The panel's receiver caps and EDID are seen
++// in the firmware's usual eDP format so the donor's mode set requests it.
++static bool display13EDPKeep() {
++ static int v=-1;if(v<0)v=checkKernelArgument("-wex-edp-keep") ? 1 : 0;
++ return v==1;
++}
++// -wex-edp-keep with its decision hook installed. The panel's capped link caps,
++// 8 bpc EDID and 8 bpc mode only make the donor's request match the kept
++// firmware link: without the hook (another donor build) nothing is kept, so
++// the donor's whole path stays native.
++bool XE::display13EDPKeepActive() {
++ return display13EDPKeep() && callbackXE && callbackXE->orgDisplay13RegsNeedUpdate;
++}
++// WEXEDPKeepFirst / WEXEDPKeep, one record per complete mode set the donor
++// asked for on a display path while -wex-edp-keep is set (the first one, which
++// still sees the firmware's link, and the last one are published):
++//   version, call, kept (count of kept links), reasons (Display13EDPKeep::Reason),
++//   ddi, pipe, path state (+3644), port lanes (+124), port rate (+128, recorded
++//   only), live TRANS_DDI_FUNC_CTL/TRANSCONF/H,V timings/PIPESRC, requested
++//   TRANS_DDI_FUNC_CTL/timings/PIPESRC, DPCD 0x202..0x207.
++struct Display13EDPKeepRecord {
++ uint32_t version,call,kept,reasons,ddi,pipe,state,portLanes,portRate;
++ uint32_t live[9],wanted[8];uint8_t status[8];
++};
++static volatile uint32_t display13EDPKeepCalls=0,display13EDPKeepKept=0;
++// The panel path whose latest mode-set decision kept the firmware's link; 0 once
++// a complete mode set was requested. Read by -wex-edp-blank.
++static volatile uintptr_t display13EDPKeepPath=0;
++// The panel's link training as Linux runs it (kern_display13_edp_link.hpp), with
++// or without -wex-edp-keep. WEXEDPLink, whenever it changes: version 2, reads
++// ASSR was removed from, reads the interval's bit 7 was removed from, link
++// configurations, then for the latest one the SET_POWER D0 result, its failed
++// tries and the MAIN_LINK_CHANNEL_CODING_SET result (UINT32_MAX before any),
++// reads TPS4 was removed from, TRAINING_PATTERN_SET writes held, joined to
++// TRAINING_LANEx_SET, delivered alone and replaced, then for the latest joined
++// write the microseconds waited for the DDI buffer, the waits that timed out
++// and its result.
++static Display13EDPLink::State display13EDPLink;
++static Display13EDPLink::Order display13EDPOrder;
++static uint32_t display13EDPLinkConfigs=0,display13EDPLinkLast[3]={UINT32_MAX,0,UINT32_MAX};
++// The last TRAINING_PATTERN_SET sent with TRAINING_LANEx_SET: microseconds the
++// clock recovery waited for the DDI buffer, waits that timed out, the result.
++static uint32_t display13EDPOrderLast[3]={0,0,UINT32_MAX};
++static Display13EDPLink::Backlight display13EDPBacklight;
++// Brightness over AUX turned back on: count, then the last 0x344 and level the
++// panel reported, whether the level was written, the result, 0x344 read back,
++// the milliseconds waited for the interface (UINT32_MAX: it never came).
++static uint32_t display13EDPBacklightRestores=0;
++static uint32_t display13EDPBacklightLast[6]={UINT32_MAX,UINT32_MAX,0,UINT32_MAX,UINT32_MAX,UINT32_MAX};
++// Intel's OUI written to the panel: count and last result; donor source
++// identifications kept off the panel.
++static uint32_t display13EDPOUIWrites=0,display13EDPOUILast=UINT32_MAX,display13EDPOUIReplaced=0;
++// The panel link format the firmware runs (kern_display13_edp_link.hpp): its
++// depth from the boot handoff, its rate from the panel's link settings at the
++// donor's first read of the panel. WEXEDPFirmwareLink: version 1, depth, rate
++// (200 kHz units), LINK_BW_SET code, LINK_BW_SET and LINK_RATE_SET read,
++// settings read, TRANS_DDI_FUNC_CTL, the rate and depth the donor is shown.
++static Display13EDPLink::Firmware display13EDPFirmware;
++// The panel's eDP 1.4 optional-rate table and selection, read with the
++// firmware's link settings at the donor's first read of the panel. Without
++// -wex-edp-keep the donor trains at this rate; with it the firmware's link is
++// kept and the table is capped instead.
++static Display13EDPLink::Rate display13EDPRate;
++static void display13EDPFirmwarePublish(bool keep) {
++ namespace L=Display13EDPLink;const auto &f=display13EDPFirmware;
++ uint32_t record[10]={1,f.depth,f.rate,f.bw,f.linkBW,f.rateSet,f.read,f.func,L::viewBW(f,keep),L::viewDepth(f,keep)};
++ IORegistryEntry::getRegistryRoot()->setProperty("WEXEDPFirmwareLink",record,sizeof(record));
++}
++static void display13EDPRatePublish() {
++ namespace L=Display13EDPLink;const auto &r=display13EDPRate;
++ uint32_t record[13+L::RateEntries]={1,r.entries,r.index,r.bw,r.selectedBW,r.realBW,r.realSet,r.maxRate,
++  r.optional,r.read,r.reads,r.writes,r.translated};
++ for(unsigned i=0;i<L::RateEntries;++i)record[13+i]=r.table[i];
++ IORegistryEntry::getRegistryRoot()->setProperty("WEXEDPRate",record,sizeof(record));
++}
++static void display13EDPBacklightPublish() {
++ const auto &b=display13EDPBacklight;const auto *l=display13EDPBacklightLast;
++ uint32_t record[17]={2,b.known,b.firmwareAux,b.firmwareOUI,b.firmwareControl,b.firmwareNits,b.lastNits,
++  display13EDPBacklightRestores,l[0],l[1],l[2],l[3],l[4],l[5],display13EDPOUIWrites,display13EDPOUILast,display13EDPOUIReplaced};
++ IORegistryEntry::getRegistryRoot()->setProperty("WEXEDPBacklight",record,sizeof(record));
++}
++static void display13EDPLinkPublish() {
++ const auto &o=display13EDPOrder;
++ uint32_t record[15]={2,display13EDPLink.assrHidden,display13EDPLink.intervalMasked,display13EDPLinkConfigs,
++  display13EDPLinkLast[0],display13EDPLinkLast[1],display13EDPLinkLast[2],display13EDPLink.tps4Hidden,
++  o.holds,o.joined,o.delivered,o.replaced,display13EDPOrderLast[0],display13EDPOrderLast[1],display13EDPOrderLast[2]};
++ IORegistryEntry::getRegistryRoot()->setProperty("WEXEDPLink",record,sizeof(record));
++}
++// The panel's link settings as the firmware left them, read once at the
++// donor's first read of the panel, before any of its link setup.
++void XE::display13EDPFirmwareRead(void *port) {
++ namespace L=Display13EDPLink;auto &f=display13EDPFirmware;
++ const auto read=FunctionCast(wrapDisplay13ReadAUX,callbackXE->orgDisplay13ReadAUX);
++ uint8_t table[2*L::RateEntries]={},maxRate=0,bw=0,set=0;
++ if(!read(port,L::MaxLinkRate,&maxRate,1) && !read(port,L::SupportedLinkRates,table,sizeof(table)) &&
++    !read(port,L::LinkBWSet,&bw,1) && !read(port,L::LinkRateSet,&set,1)) {
++  f.read=true;f.linkBW=bw;f.rateSet=set;f.rate=L::firmwareRate(table,bw,set);f.bw=L::firmwareBW(f.rate);
++  L::rate(display13EDPRate,table,maxRate,bw,set);
++ } else {
++  // Retry at the next read: the panel may have been busy during setup.
++  f.read=false;
++ }
++ display13EDPFirmwarePublish(display13EDPKeepActive());
++ display13EDPRatePublish();
++}
++// The depth the donor is shown on the panel, 0 for the panel's own.
++uint32_t XE::display13EDPDepth() {return Display13EDPLink::viewDepth(display13EDPFirmware,display13EDPKeepActive());}
++// Intel's OUI on the panel, written only when the panel does not have it
++// (intel_dp_init_source_oui). Returns the result of the read, or of the write.
++uint32_t XE::display13EDPIntelOUI(void *port) {
++ namespace L=Display13EDPLink;
++ uint8_t oui[L::SourceOUILength]={};
++ auto r=FunctionCast(wrapDisplay13ReadAUX,callbackXE->orgDisplay13ReadAUX)(port,L::SourceOUI,oui,sizeof(oui));
++ if(r || L::intelOUI(oui))return r;
++ uint8_t intel[L::SourceOUILength]={L::IntelOUI[0],L::IntelOUI[1],L::IntelOUI[2]};
++ r=FunctionCast(wrapDisplay13WriteAUX,callbackXE->orgDisplay13WriteAUX)(port,L::SourceOUI,intel,sizeof(intel));
++ ++display13EDPOUIWrites;display13EDPOUILast=r;
++ return r;
++}
+ uint32_t XE::wrapDisplay13ReadAUX(void *port,uint32_t address,void *data,uint32_t length) {
+  auto &c=display13FBPower;if(!c.lock)return kIOReturnNotReady;
+- IOLockLock(c.lock);const bool ready=display13AUXReady(port,false);IOLockUnlock(c.lock);
++ namespace L=Display13EDPLink;
++ IOLockLock(c.lock);const bool ready=display13AUXReady(port,false);
++ const auto first=ready ? Display13FBMemory::field<uint32_t>(port,0x120) : UINT32_MAX;
++ const bool deliver=first<2 && (callbackXE->adlnOutputWiring.panel&(1U<<first)) && L::read(display13EDPOrder)==L::Step::Deliver;
++ uint8_t held=display13EDPOrder.pattern;IOLockUnlock(c.lock);
+  if(!ready)return kIOReturnNotReady;
++ // The panel's held TRAINING_PATTERN_SET goes out before anything is read.
++ if(deliver) {FunctionCast(wrapDisplay13WriteAUX,callbackXE->orgDisplay13WriteAUX)(port,L::TrainingPatternSet,&held,1);display13EDPLinkPublish();}
+  const auto r=FunctionCast(wrapDisplay13ReadAUX,callbackXE->orgDisplay13ReadAUX)(port,address,data,length);
+- IOLockLock(c.lock);const bool complete=display13AUXReady(port,false);IOLockUnlock(c.lock);
++ IOLockLock(c.lock);const bool complete=display13AUXReady(port,false);
++ const auto ddi=complete ? Display13FBMemory::field<uint32_t>(port,0x120) : UINT32_MAX;
++ const bool panel=ddi<2 && (callbackXE->adlnOutputWiring.panel&(1U<<ddi));IOLockUnlock(c.lock);
++ if(!r && complete && panel && !__atomic_exchange_n(&display13EDPFirmware.read,true,__ATOMIC_ACQ_REL))
++  display13EDPFirmwareRead(port);
++ if(!r && complete && panel) {
++  const auto before=display13EDPLink.assrHidden+display13EDPLink.intervalMasked+display13EDPLink.tps4Hidden;
++  L::view(display13EDPLink,address,static_cast<uint8_t *>(data),length);
++  if(display13EDPLink.assrHidden+display13EDPLink.intervalMasked+display13EDPLink.tps4Hidden!=before)display13EDPLinkPublish();
++ }
++ // With -wex-edp-keep, the panel's rates as the firmware runs it. Otherwise
++ // translate the eDP 1.4 optional table into the legacy codes the donor knows
++ // (kern_display13_edp_link.hpp), so its own link training can run at the
++ // panel's native rate.
++ if(!r && complete && panel) {
++  if(display13EDPKeepActive())
++   Display13EDPKeep::capLinkCaps(address,static_cast<uint8_t *>(data),length,L::viewBW(display13EDPFirmware,display13EDPKeepActive()));
++  else {
++   const auto before=display13EDPRate.reads+display13EDPRate.translated;
++   L::rateView(display13EDPRate,address,static_cast<uint8_t *>(data),length);
++   if(display13EDPRate.reads+display13EDPRate.translated!=before)display13EDPRatePublish();
++  }
++ }
++ if(!r && complete && panel)L::level(display13EDPBacklight,address,static_cast<const uint8_t *>(data),length);
++ // The firmware's brightness over AUX, while the panel still has it: at the
++ // donor's first read of the receiver caps.
++ if(!r && complete && panel && address==L::ReceiverCaps && !display13EDPBacklight.known) {
++  uint8_t oui[L::SourceOUILength]={},caps[5]={},nits[2]={};
++  const auto read=FunctionCast(wrapDisplay13ReadAUX,callbackXE->orgDisplay13ReadAUX);
++  if(!read(port,L::SourceOUI,oui,sizeof(oui)) && !read(port,L::IntelCaps,caps,sizeof(caps)) &&
++     !read(port,L::IntelNits,nits,sizeof(nits)))
++   L::firmware(display13EDPBacklight,oui,caps,nits);
++  else display13EDPBacklight.known=true;
++  display13EDPBacklightPublish();
++ }
+  return r ? r : complete ? 0 : kIOReturnNotReady;
+ }
+ uint32_t XE::wrapDisplay13WriteAUX(void *port,uint32_t address,void *data,uint32_t length) {
+  auto &c=display13FBPower;if(!c.lock)return kIOReturnNotReady;
+- IOLockLock(c.lock);const bool ready=display13AUXReady(port,false);IOLockUnlock(c.lock);
++ namespace L=Display13EDPLink;
++ const auto bytes=static_cast<const uint8_t *>(data);
++ IOLockLock(c.lock);const bool ready=display13AUXReady(port,false);
++ const auto ddi=ready ? Display13FBMemory::field<uint32_t>(port,0x120) : UINT32_MAX;
++ const bool panel=ddi<2 && (callbackXE->adlnOutputWiring.panel&(1U<<ddi));
++ const auto step=panel ? L::write(display13EDPOrder,address,bytes,length) : L::Step::Pass;
++ // eDP 1.4 optional rate: translate the donor's legacy LINK_BW_SET into
++ // LINK_RATE_SET and keep LINK_BW_SET 0, as the firmware and Linux do. The
++ // table and the panel's own selection were read at its first AUX read.
++ const int rateIndex=panel && !display13EDPKeepActive()
++  ? L::rateWrite(display13EDPRate,address,static_cast<uint8_t *>(data),length) : -1;
++ uint8_t held=display13EDPOrder.pattern;IOLockUnlock(c.lock);
+  if(!ready)return kIOReturnNotReady;
+- const auto r=FunctionCast(wrapDisplay13WriteAUX,callbackXE->orgDisplay13WriteAUX)(port,address,data,length);
+- IOLockLock(c.lock);const bool complete=display13AUXReady(port,false);IOLockUnlock(c.lock);
+- return r ? r : complete ? 0 : kIOReturnNotReady;
++ const auto send=[&](uint32_t at,void *buffer,uint32_t count) {
++  return FunctionCast(wrapDisplay13WriteAUX,callbackXE->orgDisplay13WriteAUX)(port,at,buffer,count);
++ };
++ const auto finish=[&](uint32_t r) {
++  IOLockLock(c.lock);const bool complete=display13AUXReady(port,false);IOLockUnlock(c.lock);
++  return r ? r : complete ? 0 : kIOReturnNotReady;
++ };
++ // The panel's TRAINING_PATTERN_SET waits for the source to send the pattern.
++ if(step==L::Step::Hold) {display13EDPLinkPublish();return 0;}
++ if(step==L::Step::Deliver) {send(L::TrainingPatternSet,&held,1);display13EDPLinkPublish();}
++ if(step==L::Step::Join) {
++  // Clock recovery starts once the buffer the donor just enabled is active.
++  uint32_t waited=0;
++  if(L::clockRecovery(held)) {
++   const auto read=[&](uint32_t reg) {
++    IOLockLock(c.lock);Display13FBPowerIO io{c.map};const auto v=io.readable(reg) ? io.read(reg) : UINT32_MAX;IOLockUnlock(c.lock);
++    return v;
++   };
++   waited=L::waitBufferActive(read,[](uint32_t us){IODelay(us);},ddi);
++   display13EDPOrderLast[0]=waited;if(waited>=L::BufferWaitUs)++display13EDPOrderLast[1];
++  }
++  uint8_t joined[1+L::MaxLanes];const auto count=L::join(held,bytes,length,joined);
++  const auto r=send(L::TrainingPatternSet,joined,count);
++  display13EDPOrderLast[2]=r;display13EDPLinkPublish();
++  return finish(r);
++ }
++ // The donor's source identification: Intel's OUI stays on the panel instead.
++ if(panel && L::replacesOUI(display13EDPBacklight,address,length)) {
++  const auto r=display13EDPIntelOUI(port);++display13EDPOUIReplaced;display13EDPBacklightPublish();
++  return finish(r);
++ }
++ // Before the panel's link configuration, what Linux writes first: Intel's
++ // OUI, the receiver in D0 (three tries 1 ms apart, as intel_dp_set_power) and 8b/10b.
++ if(panel && L::startsLinkConfig(address,bytes,length)) {
++  if(display13EDPBacklight.firmwareAux) {display13EDPIntelOUI(port);display13EDPBacklightPublish();}
++  uint8_t power=L::PowerD0,coding=L::Coding8b10b;
++  uint32_t powered=kIOReturnNotReady,tries=0;
++  while(tries<3 && (powered=wrapDisplay13WriteAUX(port,L::SetPower,&power,1))) {++tries;IOSleep(1);}
++  const auto coded=wrapDisplay13WriteAUX(port,L::ChannelCoding,&coding,1);
++  ++display13EDPLinkConfigs;display13EDPLinkLast[0]=powered;display13EDPLinkLast[1]=tries;display13EDPLinkLast[2]=coded;
++  display13EDPLinkPublish();
++ }
++ // The panel's own rate: LINK_RATE_SET first, then the donor's LINK_BW_SET
++ // with the legacy code cleared, so the link trains in optional-rate mode.
++ if(rateIndex>=0) {
++  uint8_t index=uint8_t(rateIndex);
++  const auto r=send(L::LinkRateSet,&index,1);
++  display13EDPRatePublish();
++  if(r)return finish(r);
++ }
++ return finish(send(address,data,length));
++}
++// After the panel trained: brightness over AUX back on and SDP override set,
++// as the GOP and Linux enable them, when the firmware had brightness over AUX
++// on (kern_display13_edp_link.hpp).
++void XE::display13EDPTrained(void *port) {
++ auto &c=display13FBPower;if(!c.lock)return;
++ namespace L=Display13EDPLink;
++ IOLockLock(c.lock);const bool ready=display13AUXReady(port,false);
++ const auto ddi=ready ? Display13FBMemory::field<uint32_t>(port,0x120) : UINT32_MAX;
++ const bool panel=ddi<2 && (callbackXE->adlnOutputWiring.panel&(1U<<ddi));IOLockUnlock(c.lock);
++ if(!panel || !display13EDPBacklight.firmwareAux)return;
++ auto *last=display13EDPBacklightLast;
++ // Intel's OUI, then the GOP's wait for the panel to offer the interface.
++ display13EDPIntelOUI(port);
++ uint8_t caps[3]={};uint32_t waited=0;
++ while(wrapDisplay13ReadAUX(port,L::IntelCaps,caps,sizeof(caps)) || !L::interface(caps)) {
++  if(waited>=L::CapsWaitMs) {last[5]=UINT32_MAX;display13EDPBacklightPublish();return;}
++  IOSleep(1);++waited;
++ }
++ last[5]=waited;
++ uint8_t control=0,nits[2]={};
++ if(wrapDisplay13ReadAUX(port,L::IntelControl,&control,1) || wrapDisplay13ReadAUX(port,L::IntelNits,nits,2)) {
++  display13EDPBacklightPublish();return;
++ }
++ const auto plan=L::restore(display13EDPBacklight,control,uint16_t(nits[0]|nits[1]<<8),caps[1]);
++ if(!plan.control) {display13EDPBacklightPublish();return;}
++ uint8_t level[4]={plan.nits[0],plan.nits[1],plan.nits[2],plan.nits[3]},value=plan.controlValue,readback=0;
++ uint32_t r=plan.level ? wrapDisplay13WriteAUX(port,L::IntelNits,level,sizeof(level)) : 0;
++ if(!r)r=wrapDisplay13WriteAUX(port,L::IntelControl,&value,1);
++ ++display13EDPBacklightRestores;
++ last[0]=control;last[1]=uint32_t(nits[0]|nits[1]<<8);last[2]=plan.level;last[3]=r;
++ last[4]=wrapDisplay13ReadAUX(port,L::IntelControl,&readback,1) ? UINT32_MAX : readback;
++ display13EDPBacklightPublish();
+ }
+ uint32_t XE::wrapDisplay13I2CAUX(void *port,uint32_t command,uint32_t *packet,uint32_t length,uint8_t flag) {
+  auto &c=display13FBPower;if(!c.lock)return kIOReturnNotReady;
+@@ -7961,7 +8214,9 @@ uint32_t XE::wrapDisplay13PortTraining(void *port,void *request) {
+  if(valid)p[0x11A]&=p[0x10];
+  IOLockUnlock(c.lock);
+  if(!valid || (needsDSCOff && !display13BootPanelDSCOff(port,ddi)))return kIOReturnNotReady;
+- return FunctionCast(wrapDisplay13PortTraining,s->orgDisplay13PortTraining)(port,request);
++ const auto r=FunctionCast(wrapDisplay13PortTraining,s->orgDisplay13PortTraining)(port,request);
++ if(!r)display13EDPTrained(port);
++ return r;
+ }
+ // Deferred native clock writes are per pipe and protected by the display
+ // owner lock. The native port disable finishes them before PLL/DDI teardown.
+@@ -8050,6 +8305,21 @@ bool XE::processDisplay13FramebufferSST(KernelPatcher &patcher,size_t index,mach
+   {disable,wrapDisplay13DisablePort,orgDisplay13DisablePort}
+  };
+  display13FBSSTHooksReady=patcher.routeMultiple(index,routes,arrsize(routes),address,size);patcher.clearError();
++ // -wex-edp-keep only: the mode-set decision (wrapDisplay13RegsNeedUpdate) at
++ // its Tahoe TGL framebuffer address. Its 17-byte prologue has no
++ // RIP-relative operand; a missing hook leaves the donor's own decision and
++ // the rest of the SST frontend unchanged.
++ if(display13FBSSTHooksReady && display13EDPKeep()) {
++  const char *regs="__ZN31AppleIntelFramebufferController16hwRegsNeedUpdateEP21AppleIntelFramebufferP21AppleIntelDisplayPathP10CRTCParamsPK29IODetailedTimingInformationV2PN16AppleIntelScaler12SCALERPARAMSE";
++  const uint8_t regsEntry[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x18};
++  const auto u=patcher.solveSymbol<mach_vm_address_t>(index,regs,address,size);patcher.clearError();
++  bool ready=u==address+0x4F044 && !memcmp(reinterpret_cast<void *>(u),regsEntry,sizeof(regsEntry));
++  if(ready) {
++   KernelPatcher::RouteRequest route[] {{regs,wrapDisplay13RegsNeedUpdate,orgDisplay13RegsNeedUpdate}};
++   ready=patcher.routeMultiple(index,route,arrsize(route),address,size);patcher.clearError();
++  }
++  IORegistryEntry::getRegistryRoot()->setProperty("WEXEDPKeepReady",ready);
++ }
+  return display13FBSSTHooksReady;
+ }
+ 
+@@ -8207,6 +8477,80 @@ uint32_t XE::wrapDisplay13TrainingPattern(void *path,uint32_t pattern) {
+  if(result || pattern>5)return result;
+  return program(false)?0:kIOReturnNotReady;
+ }
++
++// -wex-edp-keep (Display13EDPKeep): the donor asks for a complete mode set of
++// the boot panel path because its cached CRTCParams and current mode are the
++// boot placeholders, and that mode set stops the firmware's link and
++// retrains it. When the path is the one WhateverXe adopted at handoff, the
++// firmware's eDP SST source still runs (AlderLakeN::dpSource on a fresh
++// readout) and its pipe already has exactly the requested active image, lanes
++// and depth, report no register update: the donor's own same-mode branch then
++// updates only the plane and scaler (hwSetMode "Partial modeset"), leaves the
++// path attached (+3644 stays 2) and returns success. Anything else keeps the
++// donor's answer. The owner lock is held only for the register readout; the
++// DPCD status read runs after it.
++bool XE::wrapDisplay13RegsNeedUpdate(void *controller,void *fb,void *path,void *params,const void *timing,void *scaler) {
++ auto s=callbackXE;auto &c=display13FBPower;
++ const bool update=FunctionCast(wrapDisplay13RegsNeedUpdate,s->orgDisplay13RegsNeedUpdate)(controller,fb,path,params,timing,scaler);
++ if(!update || !display13EDPKeep() || !c.lock || !path || !params)return update;
++ namespace K=Display13EDPKeep;
++ Display13EDPKeepRecord record {};record.version=1;record.call=__sync_add_and_fetch(&display13EDPKeepCalls,1);
++ record.ddi=record.pipe=record.state=UINT32_MAX;
++ uint32_t reasons=0,lanes=0;void *port=nullptr;
++ IOLockLock(c.lock);
++ auto object=static_cast<OSObject *>(path);
++ if(object->getMetaClass()->getClassSize()>=0x3730) {
++  port=Display13FBMemory::field<void *>(path,0x3648);
++  record.pipe=Display13FBMemory::field<uint32_t>(path,0x3640);record.state=Display13FBMemory::field<uint32_t>(path,0x3644);
++ }
++ // The panel's Combo port can still have the native mode 0 of the handoff:
++ // setPortMode runs in the donor's complete mode set, which a kept link skips.
++ // display13SSTPort accepts that mode on Combo ports.
++ auto p=port ? display13SSTPort(port) : nullptr;
++ if(p)record.ddi=Display13FBMemory::field<uint32_t>(p,0x120);
++ if(!p || controller!=c.controller || record.ddi>=2 || !(s->adlnOutputWiring.panel&(1U<<record.ddi)) || record.pipe!=0)reasons|=K::NotPanel;
++ else {
++  record.portLanes=Display13FBMemory::field<uint32_t>(p,0x124);record.portRate=Display13FBMemory::field<uint32_t>(p,0x128);
++  if(!c.bootPanel || c.bridge.bootPort!=record.ddi || !c.bridge.bootAdopted ||
++     c.bridge.bootPath!=reinterpret_cast<uintptr_t>(path))reasons|=K::NotBoot;
++  Display13FBBootIO io{c.map};auto &live=c.displayScratch;AlderLakeN::readDisplay(io,true,live);
++  uint32_t values[arrsize(K::LiveRegisters)] {};bool read=live.status==AlderLakeN::ReadoutStatus::Complete;
++  for(unsigned i=0;read && i<arrsize(K::LiveRegisters);++i)read=AlderLakeN::value(live,K::LiveRegisters[i],values[i]);
++  for(unsigned i=0;i<arrsize(K::LiveRegisters);++i)record.live[i]=values[i];
++  if(!read)reasons|=K::Readout;
++  else {
++   if(!AlderLakeN::dpSource(live,0,record.ddi,nullptr,true))reasons|=K::NoSource;
++   K::Live l {};l.func=values[0];l.transconf=values[1];
++   for(unsigned i=0;i<6;++i)l.timing[i]=values[2+i];
++   l.source=values[8];lanes=((l.func>>1)&7)+1;
++   // The latest decision on this path kept the link: its scaler and source are the donor's own.
++   reasons|=K::compare(l,K::wanted(params),record.portLanes,display13EDPKeepPath==reinterpret_cast<uintptr_t>(path));
++  }
++  const auto w=K::wanted(params);record.wanted[0]=w.func;
++  for(unsigned i=0;i<6;++i)record.wanted[1+i]=w.timing[i];
++  record.wanted[7]=w.source;
++ }
++ IOLockUnlock(c.lock);
++ if(!(reasons&K::NotPanel)) {
++  uint8_t status[6] {};
++  const auto r=wrapDisplay13ReadAUX(port,0x202,status,sizeof(status));
++  if(r || !K::sinkTrained(status,lanes))reasons|=K::Sink;
++  memcpy(record.status,status,sizeof(status));
++ }
++ record.reasons=reasons;
++ const bool keep=!(reasons&K::Blocking);
++ if(keep)record.kept=__sync_add_and_fetch(&display13EDPKeepKept,1);
++ else record.kept=display13EDPKeepKept;
++ if(!(reasons&K::NotPanel))display13EDPKeepPath=keep ? reinterpret_cast<uintptr_t>(path) : 0;
++ auto root=IORegistryEntry::getRegistryRoot();
++ if(record.call==1)root->setProperty("WEXEDPKeepFirst",&record,sizeof(record));
++ root->setProperty("WEXEDPKeep",&record,sizeof(record));
++ if(keep && record.kept==1)
++  SYSLOG("igfx","eDP keep: firmware link kept on DDI %u, pipe A (sink status %02x %02x %02x)",record.ddi,record.status[0],record.status[1],record.status[2]);
++ else if(!keep && record.call==1)
++  SYSLOG("igfx","eDP keep: firmware link not kept (reasons 0x%x, state %u, sink status %02x %02x %02x)",reasons,record.state,record.status[0],record.status[1],record.status[2]);
++ return keep ? false : update;
++}
+ uint32_t XE::wrapDisplay13GMBus(IOService *controller,uint32_t bus,uint32_t speed,void *request) {
+     // Extending the donor's pin bound is not permission to use an arbitrary
+     // Type-C DDC bus. Only the retained controller's selected TMDS wiring
+@@ -8758,6 +9102,9 @@ uint32_t XE::wrapAlderLakeNPortDDC(OSObject *port,uint32_t block,uint8_t *data,b
+     uint64_t r[8] {1,block,force,0,0,config ? config[0] : 9};
+     auto root=IORegistryEntry::getRegistryRoot();if(selected)root->setProperty("N97FBPortDDCEntry",r,sizeof(r));
+     const auto result=FunctionCast(wrapAlderLakeNPortDDC,callbackXE->orgAlderLakeNPortDDC)(port,block,data,force);r[3]=result;
++    // With -wex-edp-keep, the panel EDID's depth as the firmware runs it (kern_display13_edp_link.hpp).
++    if(!result && block==1 && selected && config && config[0]<2 && (callbackXE->adlnOutputWiring.panel&(1U<<config[0])))
++        Display13EDPKeep::edidDepth(data,display13EDPDepth());
+     cachePanelDepth(port,block,data,result);
+     if(selected) {
+         if(!result && data && (block==1 || block==2)) {
+@@ -8796,6 +9143,11 @@ bool XE::prepareDisplay13BootScanout(IOPCIDevice *pci) {
+         boot.status==AlderLakeN::ReadoutStatus::Complete,boot.poweredPipes,boot.activePipes,trans,true);
+     if(!display13PortReady(ddi,true)) {map->release();return false;}
+     const bool dp=(adlnOutputWiring.links()&(1U<<ddi))!=0;
++    // The depth the firmware sends to the panel, before the donor's mode set.
++    if(ddi<2 && (adlnOutputWiring.panel&(1U<<ddi))) {
++        display13EDPFirmware.func=trans;display13EDPFirmware.depth=Display13EDPLink::firmwareDepth(trans,ddi);
++        display13EDPFirmwarePublish(display13EDPKeepActive());
++    }
+     auto tc=Display13TC::Boot::capture(io,mapped && ddi>=3,ddi,0,dp);
+     if(ddi>=3 && ddi<7)pci->setProperty("WEXDisplay13TCBoot",&tc,sizeof(tc));
+     auto result=Display13Boot::prepareLinear(io,boot,mapped,ddi,xelpMemory,ddi>=3?&tc:nullptr,
+@@ -19217,8 +19569,11 @@ void XE::wrapTGLModeTiming(void *controller,void *fb,void *timing) {
+  auto port=*reinterpret_cast<void **>(path+0x3648);
+  const auto ddi=tglPanelDepthPort(port);if(ddi>1)return;
+  IOSimpleLockLock(tglAUXLock);
+- const auto maximum=tglPanelDepthCache[ddi].port==port ? tglPanelDepthCache[ddi].maximum : 0;
++ auto maximum=tglPanelDepthCache[ddi].port==port ? tglPanelDepthCache[ddi].maximum : 0;
+  IOSimpleLockUnlock(tglAUXLock);
++ // With -wex-edp-keep, the mode set requests the firmware's depth on the panel (kern_display13_edp_link.hpp).
++ const auto firmware=(callbackXE->adlnOutputWiring.panel&(1U<<ddi)) ? display13EDPDepth() : 0;
++ if(firmware && (!maximum || maximum>firmware))maximum=firmware;
+  const auto encoding=*reinterpret_cast<uint16_t *>(t+0x88);
+  auto &depth=*reinterpret_cast<uint16_t *>(t+0x8A);
+  const auto before=depth;
+diff --git a/WhateverXe/kern_xe.hpp b/WhateverXe/kern_xe.hpp
+index f37e212..e46b447 100644
+--- a/WhateverXe/kern_xe.hpp
++++ b/WhateverXe/kern_xe.hpp
+@@ -232,9 +232,14 @@ private:
+  static bool display13AUXReady(void *port,bool command,bool retained=false);
+  static uint32_t wrapDisplay13ReadAUX(void *port,uint32_t address,void *data,uint32_t length);
+  static uint32_t wrapDisplay13WriteAUX(void *port,uint32_t address,void *data,uint32_t length);
++ static void display13EDPTrained(void *port);
++ static uint32_t display13EDPIntelOUI(void *port);
++ static void display13EDPFirmwareRead(void *port);
++ static uint32_t display13EDPDepth();
+  static uint32_t wrapDisplay13I2CAUX(void *port,uint32_t command,uint32_t *packet,uint32_t length,uint8_t flag);
+  static uint32_t wrapDisplay13RunAUX(void *port,uint32_t command,uint32_t *packet,uint32_t length,bool flag);
+  mach_vm_address_t orgDisplay13TrainingPattern {},orgDisplay13SignalLevels {};
++ mach_vm_address_t orgDisplay13RegsNeedUpdate {};
+  mach_vm_address_t orgDisplay13EnablePort {},orgDisplay13DisablePort {};
+  static bool display13MainLinkAUX(void *port,bool acquire,bool stopping=false);
+  static bool display13BootPanelDSCOff(void *port,unsigned ddi);
+@@ -255,6 +260,7 @@ private:
+  static uint8_t *display13SSTPort(void *port);
+  static bool display13HDMIPort(void *port);
+  static uint32_t wrapDisplay13TrainingPattern(void *path,uint32_t pattern);
++ static bool wrapDisplay13RegsNeedUpdate(void *controller,void *fb,void *path,void *params,const void *timing,void *scaler);
+  static uint32_t wrapDisplay13SignalLevels(void *port,uint32_t swing,uint32_t emphasis,void *overrideConfig);
+ 	mach_vm_address_t xelpProviderProbe {},xelpProviderConfigureProbe {};
+  bool display13DPAltProbeReady {},display13DPProbeReady {},display13TCProbeReady {},display13TCDPProbeReady {};

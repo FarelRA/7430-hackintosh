@@ -1,0 +1,688 @@
+diff --git a/WhateverXe/kern_display13_combo_phy.hpp b/WhateverXe/kern_display13_combo_phy.hpp
+new file mode 100644
+index 0000000..7013088
+--- /dev/null
++++ b/WhateverXe/kern_display13_combo_phy.hpp
+@@ -0,0 +1,64 @@
++// Display 13 combo PHY initialization after the display lost power, as Linux
++// i915 does it (intel_combo_phy.c, icl_combo_phys_init, display version 12+).
++// The firmware initializes the combo PHYs at boot. A system sleep powers the
++// display off and the PHYs come back uninitialized: PORT_COMP_DW0 COMP_INIT
++// clear, process monitor references, IREFGEN, the ODCC/DCC settings and
++// CL_POWER_DOWN_ENABLE at their reset values. The donor's restorePowerWellsState,
++// which re-enables them through enableDisplayEngine/enableComboPhy, is replaced
++// by WEX's Display 13 restore, so on the eDP/DP path nothing initialized them;
++// the DSI path restores PHY A from its own boot image.
++#ifndef kern_display13_combo_phy_hpp
++#define kern_display13_combo_phy_hpp
++#include <stdint.h>
++
++namespace Display13ComboPHY {
++constexpr uint32_t Count=2; // PHY A (DDI A) and PHY B (DDI B).
++constexpr uint32_t base(uint32_t phy) {return phy ? 0x6C000 : 0x162000;}
++constexpr uint32_t phyMisc(uint32_t phy) {return 0x64C00+4*phy;}
++constexpr uint32_t CompDW0=0x100, CompDW1=0x104, CompDW3=0x10C, CompDW8=0x120, CompDW9=0x124, CompDW10=0x128;
++constexpr uint32_t ClDW5=0x014, TxDW8Group=0x6A0, TxDW8Lane0=0x8A0, PcsDW1Group=0x604, PcsDW1Lane0=0x804;
++constexpr uint32_t CompInit=1U<<31, IRefGen=1U<<24, ClPowerDownEnable=1U<<4, DeIOCompPowerDown=1U<<23;
++constexpr uint32_t OdccClkSel=1U<<31, OdccDivMask=3U<<29, OdccDiv2=1U<<29, DccModeMask=3U<<20, RunDccOnce=0;
++constexpr uint32_t ProcessMask=7U<<26, VoltageMask=3U<<24;
++
++// Process monitor reference values by PORT_COMP_DW3 voltage and process.
++struct Procmon {uint32_t dw1,dw9,dw10;};
++inline Procmon procmon(uint32_t dw3) {
++    switch(dw3&(ProcessMask|VoltageMask)) {
++    case 1U<<24: return {0x00000000,0x86E172C7,0x77CA5EAB};             // 0.95 V dot0
++    case (1U<<24)|(1U<<26): return {0x00000000,0x93F87FE1,0x8AE871C5};  // 0.95 V dot1
++    case 2U<<24: return {0x00000000,0x98FA82DD,0x89E46DC1};             // 1.05 V dot0
++    case (2U<<24)|(1U<<26): return {0x00440000,0x9A00AB25,0x8AE38FF1};  // 1.05 V dot1
++    default: return {0x00000000,0x62AB67BB,0x51914F96};                 // 0.85 V dot0 (and unknown)
++    }
++}
++// PHY A drives the compensation resistors for B and C.
++constexpr bool master(uint32_t phy) {return phy==0;}
++
++// icl_combo_phy_enabled: powered up and compensated.
++template<class IO> bool enabled(IO &io,uint32_t phy) {
++    const auto misc=io.read(phyMisc(phy)),comp=io.read(base(phy)+CompDW0);
++    if(misc==UINT32_MAX || comp==UINT32_MAX)return false;
++    return !(misc&DeIOCompPowerDown) && (comp&CompInit);
++}
++
++// icl_combo_phys_init for one PHY. Returns whether the PHY reads back
++// initialized; false without a write when a register is unreadable.
++template<class IO> bool init(IO &io,uint32_t phy) {
++    const auto b=base(phy);
++    const uint32_t regs[]={phyMisc(phy),b+TxDW8Lane0,b+PcsDW1Lane0,b+CompDW1,b+CompDW3,b+CompDW8,b+CompDW0,b+ClDW5};
++    for(auto reg:regs)if(io.read(reg)==UINT32_MAX)return false;
++    io.write(phyMisc(phy),io.read(phyMisc(phy))&~DeIOCompPowerDown);
++    io.write(b+TxDW8Group,(io.read(b+TxDW8Lane0)&~OdccDivMask)|OdccClkSel|OdccDiv2);
++    io.write(b+PcsDW1Group,(io.read(b+PcsDW1Lane0)&~DccModeMask)|RunDccOnce);
++    const auto ref=procmon(io.read(b+CompDW3));
++    io.write(b+CompDW1,(io.read(b+CompDW1)&~0x00FF00FFU)|ref.dw1);
++    io.write(b+CompDW9,ref.dw9);
++    io.write(b+CompDW10,ref.dw10);
++    if(master(phy))io.write(b+CompDW8,io.read(b+CompDW8)|IRefGen);
++    io.write(b+CompDW0,io.read(b+CompDW0)|CompInit);
++    io.write(b+ClDW5,io.read(b+ClDW5)|ClPowerDownEnable);
++    return enabled(io,phy);
++}
++}
++#endif
+diff --git a/WhateverXe/kern_display13_core.hpp b/WhateverXe/kern_display13_core.hpp
+new file mode 100644
+index 0000000..2ef723e
+--- /dev/null
++++ b/WhateverXe/kern_display13_core.hpp
+@@ -0,0 +1,67 @@
++// Display 13 core registers that a system sleep resets and the donor never
++// programs, set again as Linux i915 sets them on resume. The firmware leaves
++// them set at boot; after a sleep they read 0.
++//  - CHICKEN_MISC_2 (0x42084) bit 30, CHICKEN_MISC_DISABLE_DPT: Linux sets it
++//    on display 13 when it does not use a display page table
++//    (intel_dpt_configure). The donor never builds one. With the bit clear,
++//    tiled planes fetch through a DPT that does not exist: pipes run, flips
++//    land, no underrun, and the output is black.
++//  - XELPD_DISPLAY_ERR_FATAL_MASK (0x4421C): all ones (icl_display_core_init,
++//    Wa_14011503030).
++//  - CHICKEN_DCPR_1 (0x46430) bit 15, DISABLE_FLR_SRC: set with power well 1
++//    on Alder Lake-P (hsw_power_well_enable, Wa_16013190616).
++//  - PIPE_CHICKEN (0x70038 + 0x1000 * pipe) bit 30,
++//    UNDERRUN_RECOVERY_DISABLE_ADLP: "Underrun recovery must always be
++//    disabled on display 13+" (icl_set_pipe_chicken), for each powered pipe.
++// Each is set before any plane scans out, read-modify-write, and only where it
++// is not set already.
++#ifndef kern_display13_core_hpp
++#define kern_display13_core_hpp
++#include <stdint.h>
++
++namespace Display13Core {
++constexpr uint32_t ChickenMisc2=0x42084, DisableDPT=1U<<30;
++constexpr uint32_t ErrorFatalMask=0x4421C, AllErrors=0xFFFFFFFFU;
++constexpr uint32_t ChickenDCPR1=0x46430, DisableFLRSource=1U<<15;
++constexpr uint32_t UnderrunRecoveryDisable=1U<<30;
++constexpr uint32_t Pipes=3;
++constexpr uint32_t pipeChicken(uint32_t pipe) {return 0x70038+0x1000*pipe;}
++
++struct Register {uint32_t reg, bits;};
++constexpr Register core[]={{ChickenMisc2,DisableDPT},{ErrorFatalMask,AllErrors},{ChickenDCPR1,DisableFLRSource}};
++constexpr uint32_t CoreCount=sizeof(core)/sizeof(core[0]);
++
++// Values before and after, UINT32_MAX for a register not read (unreadable, or
++// the pipe not powered).
++struct Result {
++    uint32_t before[CoreCount+Pipes] {}, after[CoreCount+Pipes] {};
++    uint32_t written {};        // Bit i: entry i was written.
++};
++
++// Set the bits where they are missing. powered(pipe) says whether a pipe's
++// registers can be accessed.
++template<class IO,class Powered> Result restore(IO &io,Powered powered) {
++    Result r;
++    const auto set=[&](uint32_t i,uint32_t reg,uint32_t bits) {
++        const auto v=io.read(reg);r.before[i]=r.after[i]=v;
++        if(v==UINT32_MAX || (v&bits)==bits)return;
++        io.write(reg,v|bits);r.written|=1U<<i;r.after[i]=io.read(reg);
++    };
++    for(uint32_t i=0;i<CoreCount;++i)set(i,core[i].reg,core[i].bits);
++    for(uint32_t pipe=0;pipe<Pipes;++pipe) {
++        const auto i=CoreCount+pipe;
++        if(powered(pipe))set(i,pipeChicken(pipe),UnderrunRecoveryDisable);
++        else r.before[i]=r.after[i]=UINT32_MAX;
++    }
++    return r;
++}
++// Every register read back with its bits, or left alone as unreadable.
++inline bool complete(const Result &r) {
++    for(uint32_t i=0;i<CoreCount+Pipes;++i) {
++        const auto bits=i<CoreCount ? core[i].bits : UnderrunRecoveryDisable;
++        if(r.after[i]!=UINT32_MAX && (r.after[i]&bits)!=bits)return false;
++    }
++    return true;
++}
++}
++#endif
+diff --git a/WhateverXe/kern_display13_edp_link.hpp b/WhateverXe/kern_display13_edp_link.hpp
+new file mode 100644
+index 0000000..a429bc8
+--- /dev/null
++++ b/WhateverXe/kern_display13_edp_link.hpp
+@@ -0,0 +1,388 @@
++// The internal eDP panel's link training, brought in line with the firmware's
++// GOP driver (IntelGopDriverAdlP) and Linux i915 (intel_dp_link_training.c,
++// tgl_ddi_pre_enable_dp) where the donor's AppleIntelPort::linkTraining
++// differs from both. The donor still runs the training; WEX changes its view
++// of the panel's receiver caps, adds the DPCD writes Linux makes before
++// training and orders the training pattern writes as the GOP and Linux do.
++//
++// Training delays. getDPCDInfo reads EDP_CONFIGURATION_CAP and
++// TRAINING_AUX_RD_INTERVAL as a pair (0x00D, two bytes) and setupPort takes
++// the whole interval byte as a count of 4 ms. In a DP 1.4 receiver bit 7 of
++// that byte is EXTENDED_RECEIVER_CAPABILITY_FIELD_PRESENT, not part of the
++// interval: the Samsung ATNA40CT01 reports 0x80, the donor computes 512 ms,
++// clamps it to 65 ms and then waits it twice (IOSleep plus IODelay), so every
++// clock recovery and equalization step waits about 130 ms instead of the
++// 100 us and 400 us of an interval of 0. In reads that start at 0x00D or 0x00E
++// the donor sees bits 6:0 only. The 16-byte receiver caps keep the flag: the
++// donor reads it there to fetch the extended caps at 0x2200.
++//
++// ASSR. The donor enables the alternate scrambler seed reset whenever the
++// panel advertises it (0x00D bit 0). Linux never enables it and the firmware
++// leaves it off; a panel that advertises TPS4 does not see it offered.
++//
++// Equalization pattern. The GOP equalizes with TPS3 whenever the panel
++// supports it (0x002 bit 6) and with TPS4 only otherwise; the donor, like
++// Linux, prefers TPS4 (0x003 bit 7). The donor does not see TPS4 next to TPS3,
++// so it equalizes with TPS3 as the firmware does.
++//
++// Before the link configuration (the donor's LINK_BW_SET write) Linux wakes
++// the receiver (SET_POWER 0x600 = D0) and selects 8b/10b channel coding
++// (MAIN_LINK_CHANNEL_CODING_SET 0x108 = 1); the donor writes neither.
++//
++// Training pattern order. The GOP and Linux (intel_dp_set_link_train) put the
++// pattern on the main link first and only then set TRAINING_PATTERN_SET in the
++// sink, Linux in one write with TRAINING_LANEx_SET, and Linux enters clock
++// recovery once the DDI buffer has left idle (intel_ddi_prepare_link_retrain).
++// The donor sets TRAINING_PATTERN_SET first, then the source pattern and the
++// drive levels, enables the buffer on its first clock recovery pass and writes
++// TRAINING_LANEx_SET. With that order the ATNA40CT01 recovered the clock only
++// 130 to 265 ms after the pattern was set, and lost it at equalization. WEX
++// holds the donor's TRAINING_PATTERN_SET and sends it with the next
++// TRAINING_LANEx_SET, as Linux does. Any other access to the panel first
++// delivers the held write; a new TRAINING_PATTERN_SET replaces it.
++//
++// Brightness over AUX. The Intel TCON brightness interface (0x340-0x35F) is
++// Intel's: the panel offers it to a source that wrote Intel's OUI (00 aa 01)
++// to SOURCE_OUI (0x300). The GOP writes the OUI, waits until the panel
++// advertises the interface (0x340 version 1 or later, 0x341 bit 4 nits,
++// 0x342 bit 0 SDR brightness over AUX), turns it on (0x344 bit 4,
++// INTEL_EDP_HDR_TCON_BRIGHTNESS_AUX_ENABLE) and sets the level in nits at
++// 0x354. Linux writes the OUI before every SET_POWER D0 and does the rest when
++// it enables the backlight (intel_dp_init_source_oui,
++// intel_dp_aux_hdr_enable_backlight), and writes the OUI only when the panel
++// does not have it already, since writing it can clear the panel's state.
++// The donor writes Apple's source identification there and drives the PWM
++// only. A panel that lost power (a system sleep) comes back with 0x344 = 0,
++// ignores the level at 0x354 and stays dark.
++// When the firmware left the interface on under Intel's OUI, WEX keeps
++// Intel's OUI on the panel: before the link configuration, as Linux, and in
++// place of the donor's source identification. After the panel trains it waits
++// for the interface as the GOP and turns it back on; a level that came back 0
++// gets the last one read from the panel, or the firmware's.
++// Linux also sets SDP override (0x344 bit 7) when the panel offers SDP
++// colorimetry (0x341 bit 6) and the source has the gamut metadata DIP (Gen11
++// and later), and clears it otherwise (intel_dp_aux_fill_hdr_tcon_params).
++// WEX sets 0x344 after the panel trains as Linux does. The ATNA40CT01 offers
++// it and powers up with 0x344 = 0x90; the GOP leaves 0x10.
++//
++// Link rate and depth with -wex-edp-keep. The donor trains the panel at the
++// fastest rate it lists and at the depth of its EDID (the ATNA40CT01 at
++// 5.4 Gbps and 10 bpc); a kept link must be the one the firmware runs (the
++// ATNA40CT01 at 2.7 Gbps and 8 bpc). With -wex-edp-keep WEX shows the donor
++// the panel as the firmware runs it: the rates it lists capped at the
++// firmware's (Display13EDPKeep::capLinkCaps) and the depth of its EDID and
++// mode at the firmware's; HBR and 8 bpc when the firmware's are not known.
++// Without it the donor keeps its own rate and depth.
++// The firmware, like Linux, selects an eDP 1.4 panel's rate with
++// LINK_RATE_SET (0x115), an index into SUPPORTED_LINK_RATES (0x010, eight
++// little-endian entries in 200 kHz units, ascending, 0 ends the list); the
++// donor only writes LINK_BW_SET (0x100). The ATNA40CT01 follows LINK_RATE_SET:
++// the firmware leaves LINK_BW_SET 0x14 next to LINK_RATE_SET 3 and the link
++// runs at 2.7 Gbps (DPLL0 at 1350 MHz). The firmware's depth is the one its
++// transcoder sends to the panel's DDI (TRANS_DDI_FUNC_CTL) at the boot
++// handoff.
++#ifndef kern_display13_edp_link_hpp
++#define kern_display13_edp_link_hpp
++#include <stdint.h>
++
++namespace Display13EDPLink {
++constexpr uint32_t ReceiverCaps=0x000, ExtendedCaps=0x2200;
++constexpr uint32_t MaxLaneCount=0x002, MaxDownspread=0x003, ConfigCap=0x00D, AuxReadInterval=0x00E;
++constexpr uint32_t LinkBWSet=0x100, TrainingPatternSet=0x102, TrainingLaneSet=0x103, ChannelCoding=0x108, SetPower=0x600;
++constexpr uint8_t TPS3=0x40, TPS4=0x80, ASSR=0x01, ExtendedCapsPresent=0x80;
++constexpr uint8_t PowerD0=0x01, Coding8b10b=0x01, PatternMask=0x0F, PatternTPS1=0x01;
++constexpr uint32_t MaxLanes=4;
++
++struct State {
++    bool tps3 {};               // The panel advertised TPS3 in either copy of the caps.
++    bool tps4 {};               // The panel advertised TPS4 in either copy of the caps.
++    uint32_t assrHidden {};     // Reads ASSR was removed from.
++    uint32_t intervalMasked {}; // Reads the interval's bit 7 was removed from.
++    uint32_t tps4Hidden {};     // Reads TPS4 was removed from.
++};
++
++// A completed DPCD read of the panel, before the donor sees it.
++inline void view(State &s,uint32_t address,uint8_t *data,uint32_t length) {
++    if(!data || !length)return;
++    const auto at=[&](uint32_t reg)->uint8_t * {return reg>=address && reg-address<length ? data+(reg-address) : nullptr;};
++    const uint32_t bases[]={ReceiverCaps,ExtendedCaps};
++    for(const auto base:bases) {
++        if(auto b=at(base+MaxLaneCount))if(*b&TPS3)s.tps3=true;
++        if(auto b=at(base+MaxDownspread))if(*b&TPS4)s.tps4=true;
++    }
++    bool assr=false,tps4=false;
++    for(const auto base:bases) {
++        auto b=at(base+ConfigCap);
++        if(b && s.tps4 && (*b&ASSR)) {*b&=~ASSR;assr=true;}
++        auto d=at(base+MaxDownspread);
++        if(d && s.tps3 && (*d&TPS4)) {*d&=~TPS4;tps4=true;}
++    }
++    if(assr)++s.assrHidden;
++    if(tps4)++s.tps4Hidden;
++    if(address==ConfigCap || address==AuxReadInterval) {
++        auto b=at(AuxReadInterval);
++        if(b && (*b&ExtendedCapsPresent)) {*b&=~ExtendedCapsPresent;++s.intervalMasked;}
++    }
++}
++
++// A donor write to the panel about to be sent: true when it sets LINK_BW_SET,
++// so the link configuration starts and the writes Linux makes before it are due.
++inline bool startsLinkConfig(uint32_t address,const uint8_t *data,uint32_t length) {
++    return data && length && LinkBWSet>=address && LinkBWSet-address<length;
++}
++
++// The training pattern order.
++struct Order {
++    bool held {};
++    uint8_t pattern {};         // The held TRAINING_PATTERN_SET.
++    uint32_t holds {};          // TRAINING_PATTERN_SET writes held.
++    uint32_t joined {};         // Sent with TRAINING_LANEx_SET.
++    uint32_t delivered {};      // Sent alone before another access.
++    uint32_t replaced {};       // Superseded by another TRAINING_PATTERN_SET write.
++};
++enum class Step {
++    Pass,                       // Send the donor's access as it is.
++    Hold,                       // Keep the donor's TRAINING_PATTERN_SET; report it written.
++    Join,                       // Write TRAINING_PATTERN_SET followed by the donor's TRAINING_LANEx_SET.
++    Deliver,                    // Write the held TRAINING_PATTERN_SET alone, then the donor's access.
++};
++// A donor write to the panel about to be sent.
++inline Step write(Order &o,uint32_t address,const uint8_t *data,uint32_t length) {
++    if(address==TrainingPatternSet && length==1 && data && (data[0]&PatternMask)) {
++        if(o.held)++o.replaced;
++        o.held=true;o.pattern=data[0];++o.holds;
++        return Step::Hold;
++    }
++    if(!o.held)return Step::Pass;
++    o.held=false;
++    if(address==TrainingLaneSet && data && length && length<=MaxLanes) {++o.joined;return Step::Join;}
++    if(address<=TrainingPatternSet && TrainingPatternSet-address<length) {++o.replaced;return Step::Pass;}
++    ++o.delivered;return Step::Deliver;
++}
++// A donor read of the panel about to be sent.
++inline Step read(Order &o) {
++    if(!o.held)return Step::Pass;
++    o.held=false;++o.delivered;return Step::Deliver;
++}
++// The write Join sends: the held TRAINING_PATTERN_SET, then the lanes.
++// Returns its length.
++inline uint32_t join(uint8_t pattern,const uint8_t *lanes,uint32_t length,uint8_t (&out)[1+MaxLanes]) {
++    if(!lanes || !length || length>MaxLanes)return 0;
++    out[0]=pattern;
++    for(uint32_t i=0;i<length;++i)out[1+i]=lanes[i];
++    return 1+length;
++}
++// Clock recovery (TPS1) starts once the DDI buffer is active.
++inline bool clockRecovery(uint8_t pattern) {return (pattern&PatternMask)==PatternTPS1;}
++
++// Brightness over AUX.
++constexpr uint32_t SourceOUI=0x300, SourceOUILength=3, IntelCaps=0x340, IntelControl=0x344, IntelNits=0x354;
++constexpr uint8_t IntelOUI[SourceOUILength]={0x00,0xAA,0x01};
++constexpr uint8_t IntelNitsCap=0x10, IntelSdrAuxCap=0x01, IntelAuxEnable=0x10;
++constexpr uint8_t IntelSdpColorimetryCap=0x40, IntelSdpOverrideAux=0x80; // 0x341 bit 6, 0x344 bit 7
++constexpr uint32_t CapsWaitMs=200;  // The GOP's wait for the interface, 1 ms apart.
++struct Backlight {
++    bool known {};              // The firmware's state was read.
++    bool firmwareAux {};        // The firmware left brightness over AUX on, under Intel's OUI, with the caps for it.
++    bool firmwareOUI {};        // The firmware left Intel's OUI.
++    uint8_t firmwareControl {}; // 0x344 as the firmware left it.
++    uint16_t firmwareNits {};   // 0x354/0x355 as the firmware left it.
++    uint16_t lastNits {};       // The last level other than 0 read from the panel since.
++};
++inline bool intelOUI(const uint8_t *oui) {return oui && oui[0]==IntelOUI[0] && oui[1]==IntelOUI[1] && oui[2]==IntelOUI[2];}
++inline bool interface(const uint8_t *caps) {return caps[0]>=1 && (caps[1]&IntelNitsCap) && (caps[2]&IntelSdrAuxCap);}
++// The firmware's state: 0x300-0x302, 0x340-0x344 and 0x354-0x355 at the first reads of the panel.
++inline void firmware(Backlight &b,const uint8_t (&oui)[SourceOUILength],const uint8_t (&caps)[5],const uint8_t (&nits)[2]) {
++    b.known=true;b.firmwareOUI=intelOUI(oui);b.firmwareControl=caps[4];b.firmwareNits=uint16_t(nits[0]|nits[1]<<8);
++    b.firmwareAux=b.firmwareOUI && interface(caps) && (caps[4]&IntelAuxEnable);
++}
++// A completed read of the panel: the level it reports, while it has one.
++inline void level(Backlight &b,uint32_t address,const uint8_t *data,uint32_t length) {
++    if(!b.firmwareAux || !data || address>IntelNits || IntelNits+1-address>=length)return;
++    const uint16_t nits=uint16_t(data[IntelNits-address]|data[IntelNits+1-address]<<8);
++    if(nits)b.lastNits=nits;
++}
++// A donor write to the panel that covers SOURCE_OUI: kept off the panel while
++// WEX keeps Intel's OUI there.
++inline bool replacesOUI(const Backlight &b,uint32_t address,uint32_t length) {
++    return b.firmwareAux && length && address<SourceOUI+SourceOUILength && address+length>SourceOUI;
++}
++// After the panel trained, with 0x344, the level and 0x341 as the panel
++// reports them: the level to write first (Linux's four-byte write, delay and
++// steps 0), then 0x344 with brightness over AUX on and SDP override as Linux
++// sets it.
++struct Restore {bool level {};bool control {};uint8_t nits[4] {};uint8_t controlValue {};};
++inline Restore restore(const Backlight &b,uint8_t control,uint16_t nits,uint8_t caps1=0) {
++    Restore r;
++    if(!b.firmwareAux)return r;
++    uint8_t wanted=uint8_t((control|IntelAuxEnable)&~IntelSdpOverrideAux);
++    if(caps1&IntelSdpColorimetryCap)wanted|=IntelSdpOverrideAux;
++    if(wanted==control)return r;
++    r.control=true;r.controlValue=wanted;
++    const uint16_t level=b.lastNits ? b.lastNits : b.firmwareNits;
++    if(!(control&IntelAuxEnable) && !nits && level) {r.level=true;r.nits[0]=uint8_t(level);r.nits[1]=uint8_t(level>>8);}
++    return r;
++}
++
++// DDI_BUF_CTL: enabled, and idle until the buffer is active.
++constexpr uint32_t BufferEnable=1U<<31, BufferIdle=1U<<7, BufferWaitUs=10000, BufferPollUs=10;
++constexpr uint32_t bufferControl(uint32_t ddi) {return 0x64000+0x100*ddi;}
++// intel_wait_ddi_buf_active: poll an enabled buffer until it leaves idle, at
++// most 10 ms. Returns the microseconds waited, BufferWaitUs on a timeout and
++// 0 for a buffer that is not enabled or already active.
++template<class Read,class Delay> uint32_t waitBufferActive(Read read,Delay delay,uint32_t ddi) {
++    uint32_t waited=0;
++    for(;;) {
++        const auto v=read(bufferControl(ddi));
++        if(v==UINT32_MAX || !(v&BufferEnable) || !(v&BufferIdle) || waited>=BufferWaitUs)return waited;
++        delay(BufferPollUs);waited+=BufferPollUs;
++    }
++}
++
++// The firmware's link format on the panel, as -wex-edp-keep shows it to the donor.
++constexpr uint32_t SupportedLinkRates=0x010, RateEntries=8, LinkRateSet=0x115;
++constexpr uint32_t BWUnit=1350; // One LINK_BW_SET step, 0.27 Gbps, in the table's 200 kHz units.
++struct Firmware {
++    uint32_t depth {};          // Bits per component the firmware sends, 0 unknown.
++    uint32_t func {UINT32_MAX}; // Its TRANS_DDI_FUNC_CTL at the boot handoff.
++    uint32_t rate {};           // The rate it runs, in 200 kHz units, 0 unknown.
++    uint8_t bw {};              // That rate as a LINK_BW_SET code, 0 if the donor has none.
++    uint8_t linkBW {}, rateSet {}; // LINK_BW_SET and LINK_RATE_SET as the firmware left them.
++    bool read {};               // The panel's link settings were read (once, at the donor's first read).
++};
++inline bool standardBW(uint32_t code) {return code==0x06 || code==0x0A || code==0x14 || code==0x1E;}
++// The rate the firmware runs the panel at, in 200 kHz units, 0 if unknown.
++// A valid index into the panel's table is the rate select method when
++// LINK_BW_SET is 0 and, when it is not, a later choice than a stale
++// LINK_BW_SET; index 0 next to a LINK_BW_SET is that LINK_BW_SET's rate. A
++// table that does not ascend is no table.
++inline uint32_t firmwareRate(const uint8_t *table,uint8_t linkBW,uint8_t rateSet) {
++    if(table && (rateSet || !linkBW)) {
++        uint32_t entries=0,previous=0;
++        for(;entries<RateEntries;++entries) {
++            const uint32_t rate=table[2*entries]|(uint32_t(table[2*entries+1])<<8);
++            if(!rate)break;
++            if(rate<=previous) {entries=0;break;}
++            previous=rate;
++        }
++        if(rateSet<entries)return table[2*rateSet]|(uint32_t(table[2*rateSet+1])<<8);
++        if(!linkBW)return 0;
++    }
++    return standardBW(linkBW) ? linkBW*BWUnit : 0;
++}
++// That rate as a LINK_BW_SET code; 0 when the donor cannot set it.
++inline uint8_t firmwareBW(uint32_t rate) {
++    return rate && !(rate%BWUnit) && standardBW(rate/BWUnit) ? uint8_t(rate/BWUnit) : 0;
++}
++// The depth a transcoder sends to the panel's DDI: enabled, that DDI's port
++// select (bits 30:27, DDI + 1), DisplayPort SST (bits 26:24 = 2), bits per
++// component from bits 22:20. 0 when the transcoder does not drive it so.
++inline uint32_t firmwareDepth(uint32_t func,uint32_t ddi) {
++    static constexpr uint32_t bpc[8]={8,10,6,12,0,0,0,0};
++    if(func==UINT32_MAX || !(func&0x80000000U) || ((func>>27)&0xF)!=ddi+1 || ((func>>24)&7)!=2)return 0;
++    return bpc[(func>>20)&7];
++}
++// The format WEX shows the donor: with -wex-edp-keep the firmware's rate and
++// depth when both are known, HBR and 8 bpc otherwise; without it the panel's
++// own (0).
++inline uint8_t viewBW(const Firmware &f,bool keep) {return !keep ? 0 : f.bw && f.depth ? f.bw : 0x0A;}
++inline uint32_t viewDepth(const Firmware &f,bool keep) {return !keep ? 0 : f.bw && f.depth ? f.depth : 8;}
++
++// eDP 1.4 optional link rate. A panel whose MAX_LINK_RATE (0x001) is 0 lists
++// its rates in SUPPORTED_LINK_RATES (0x010): up to eight little-endian entries
++// in 200 kHz units, ascending, 0 ends the list. The source selects one with
++// LINK_RATE_SET (0x115) and leaves LINK_BW_SET (0x100) at 0. The donor only
++// knows the legacy MAX_LINK_RATE and LINK_BW_SET codes, so it reads 0, computes
++// bit rate 0 and fails phase 1. Show it the legacy code of the panel's own
++// rate and translate its LINK_BW_SET back into LINK_RATE_SET, the procedure
++// the firmware, the GOP and Linux i915 use. Only the internal panel's port is
++// translated; external DP and HDMI keep their native codes.
++constexpr uint32_t MaxLinkRate=0x001, ExtendedMaxLinkRate=0x2201;
++struct Rate {
++    uint32_t table[RateEntries] {}; // 200 kHz units, ascending, 0 ends.
++    unsigned entries {};
++    unsigned index {};              // The entry selected.
++    uint8_t bw {};                  // The legacy code of the panel's highest rate.
++    uint8_t selectedBW {};          // The legacy code of the selected entry.
++    uint8_t realBW {}, realSet {};  // LINK_BW_SET and LINK_RATE_SET as the panel had them.
++    uint8_t maxRate {};             // MAX_LINK_RATE as the panel reports it.
++    bool optional {};               // The panel uses the optional table.
++    bool read {};                   // The table and the panel's selection were read.
++    uint32_t reads {}, writes {}, translated {};
++};
++// The table as the panel reports it. A table that does not ascend is no table.
++inline unsigned parseTable(const uint8_t *raw,uint32_t (&out)[RateEntries]) {
++    if(!raw)return 0;
++    unsigned n=0;uint32_t previous=0;
++    for(;n<RateEntries;++n) {
++        const uint32_t rate=raw[2*n]|(uint32_t(raw[2*n+1])<<8);
++        if(!rate)break;
++        if(rate<=previous)return 0;
++        out[n]=rate;previous=rate;
++    }
++    return n;
++}
++// The legacy LINK_BW_SET code for a rate in 200 kHz units, 0 if none.
++inline uint8_t legacyBW(uint32_t rate) {
++    if(!rate || rate%BWUnit)return 0;
++    const uint32_t code=rate/BWUnit;
++    return standardBW(code) ? uint8_t(code) : 0;
++}
++// The highest entry not above rate; the highest entry when rate is 0.
++inline unsigned pick(const uint32_t *table,unsigned entries,uint32_t rate) {
++    if(!table || !entries)return 0;
++    if(!rate)return entries-1;
++    for(unsigned n=entries;n;--n)if(table[n-1]<=rate)return n-1;
++    return 0;
++}
++// Fill Rate from the panel's own registers.
++inline void rate(Rate &r,const uint8_t *raw,uint8_t maxRate,uint8_t linkBW,uint8_t rateSet) {
++    r.read=true;r.maxRate=maxRate;r.realBW=linkBW;r.realSet=rateSet;
++    r.entries=parseTable(raw,r.table);
++    r.optional=r.entries && !maxRate;
++    if(!r.entries)return;
++    // The firmware's own choice: LINK_RATE_SET when it left one, otherwise its
++    // legacy LINK_BW_SET, otherwise the highest rate the panel lists. An
++    // unset 0x115 next to LINK_BW_SET 0 is the panel's power-on default, not
++    // a firmware choice of index 0.
++    uint32_t wanted=0;
++    if(rateSet && rateSet<r.entries)wanted=r.table[rateSet];
++    else if(linkBW && standardBW(linkBW))wanted=linkBW*BWUnit;
++    r.index=pick(r.table,r.entries,wanted);
++    r.selectedBW=legacyBW(r.table[r.index]);
++    r.bw=r.selectedBW;
++    if(!r.bw)for(unsigned n=r.entries;n;--n)if(const auto bw=legacyBW(r.table[n-1])) {r.bw=bw;break;}
++    if(!r.selectedBW)r.selectedBW=r.bw;
++}
++// Patch a completed read: the legacy MAX_LINK_RATE and LINK_BW_SET the donor
++// understands. The optional table itself stays as the panel reports it.
++inline void rateView(Rate &r,uint32_t address,uint8_t *data,uint32_t length) {
++    if(!r.optional || !data || !length || !r.bw)return;
++    const auto at=[&](uint32_t reg)->uint8_t * {return reg>=address && reg-address<length ? data+(reg-address) : nullptr;};
++    if(auto b=at(MaxLinkRate))if(!*b) {*b=r.bw;++r.reads;}
++    if(auto b=at(ExtendedMaxLinkRate))if(!*b) {*b=r.bw;++r.reads;}
++    // LINK_BW_SET may be stale (the firmware can leave 0x14 next to a
++    // LINK_RATE_SET of 3); the selected entry is the current rate.
++    if(auto b=at(LinkBWSet)) *b=r.selectedBW;
++    if(auto b=at(LinkRateSet)) *b=uint8_t(r.index);
++}
++// Translate a donor write that sets LINK_BW_SET: return the LINK_RATE_SET index
++// to write and replace the legacy code with 0. -1 when the write does not
++// cover LINK_BW_SET or the panel has no optional table.
++inline int rateWrite(Rate &r,uint32_t address,uint8_t *data,uint32_t length) {
++    if(!r.optional || !data || !length || !r.entries)return -1;
++    if(LinkBWSet<address || LinkBWSet-address>=length)return -1;
++    auto &b=data[LinkBWSet-address];
++    if(b) {
++        r.index=pick(r.table,r.entries,b*BWUnit);
++        r.selectedBW=legacyBW(r.table[r.index]);
++        if(!r.selectedBW)r.selectedBW=r.bw;
++        b=0;++r.translated;
++    } else if(r.index>=r.entries) {
++        r.index=r.entries-1;
++    }
++    ++r.writes;
++    return int(r.index);
++}
++}
++#endif
+diff --git a/WhateverXe/kern_display13_panel.hpp b/WhateverXe/kern_display13_panel.hpp
+index 85310e3..6137b39 100644
+--- a/WhateverXe/kern_display13_panel.hpp
++++ b/WhateverXe/kern_display13_panel.hpp
+@@ -50,5 +50,34 @@ struct OnGate {
+   if(ok)changed=false;return ok;
+  }
+ };
++// A panel the firmware lit is still on at the donor's first panel-on request,
++// and hwSetPanelPower(2) returns without a PPS write when PP_STATUS reads on:
++// the donor's complete mode set then trains a panel that went through no power
++// cycle since the firmware's link. Samsung ATNA OLED eDP panels stay dark that
++// way (training completes, brightness over AUX is ignored) until a display
++// sleep powers them off and its wake on again. Linux's full mode set powers
++// the panel off on disable and on again on enable (intel_pps_off/on, with the
++// power cycle delay T12 between them). Do the same once for such a panel,
++// through the donor: off (0), then on (2). Not with -wex-edp-keep, whose kept
++// link runs on the firmware's panel power.
++struct Cycle {
++ static constexpr uint32_t Off=0,On=2,PPStatus=0xC7200,PPOn=0x80000000U;
++ bool donorOn {}; // The panel is on by the donor's own latest request.
++ uint32_t requests {},cycles {};
++ // The latest on request: -wex-edp-keep, donorOn, PP_STATUS before, the off
++ // result, PP_STATUS after off, the on result, PP_STATUS after on, then the
++ // microseconds off and on took (UINT32_MAX / 0 when nothing was cycled).
++ uint32_t last[9] {};
++ bool wanted(uint32_t state,uint32_t status,bool keep) const {
++  return state==On && !keep && !donorOn && status!=~0U && (status&PPOn);
++ }
++ void begin(uint32_t status,bool keep) {
++  ++requests;const uint32_t start[9]={keep,donorOn,status,~0U,~0U,~0U,~0U,0,0};
++  for(unsigned i=0;i<9;++i)last[i]=start[i];
++ }
++ // Every request the wrapper took, failed ones too: only a completed on
++ // leaves the panel on by the donor.
++ void finish(uint32_t state,bool ok) {donorOn=ok && state==On;}
++};
+ }
+ #endif
+diff --git a/WhateverXe/kern_vbt.hpp b/WhateverXe/kern_vbt.hpp
+index 5153dd6..ccd9544 100644
+--- a/WhateverXe/kern_vbt.hpp
++++ b/WhateverXe/kern_vbt.hpp
+@@ -88,13 +88,17 @@ struct Ports {
+ };
+ // Mailbox 5 contains up to two complete EDID blocks. Only the product ID is
+ // consumed, but validate the advertised EDID before using it as panel identity.
++// The header counts the valid blocks. Some firmware publishes only the base
++// block of an EDID that announces an extension; the base block still carries
++// the complete product ID. Validate every declared block, and reject a header
++// that declares more blocks than the EDID announces.
+ inline const uint8_t *panelEDID(const void *data,size_t size) {
+     const auto b=static_cast<const uint8_t *>(data);
+     if(!b || size<8192 || !(u32(b+0x58)&0x10))return nullptr;
+     const auto blocks=u32(b+0x1c00)&3;
+     const auto e=b+0x1c04;
+     const uint8_t signature[]={0,255,255,255,255,255,255,0};
+-    if(!blocks || blocks>2 || memcmp(e,signature,8) || e[126]+1!=blocks || !(e[20]&0x80))return nullptr;
++    if(!blocks || blocks>2 || memcmp(e,signature,8) || e[126]+1U<blocks || !(e[20]&0x80))return nullptr;
+     for(unsigned n=0;n<blocks;++n) {
+         uint8_t sum=0;for(unsigned i=0;i<128;++i)sum+=e[128*n+i];
+         if(sum)return nullptr;
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index 03b0578..f171a24 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -92,6 +92,9 @@ void endTGLBootMode(void *path) {
+ #include "kern_adls_clock.hpp"
+ #include "kern_adls_boot.hpp"
+ #include "kern_tgl_combo_signal.hpp"
++#include "kern_display13_edp_link.hpp"
++#include "kern_display13_combo_phy.hpp"
++#include "kern_display13_core.hpp"
+ #include "kern_tgl_panel_depth.hpp"
+ #include "kern_xelp_panel_power.hpp"
+ #include "kern_display13_panel.hpp"
+@@ -10831,6 +10834,61 @@ static bool display13RetainedEngine(bool repair) {
+     return Display13DBUF::retainedSlices(buffers,expected,true);
+ }
+ 
++// Combo PHY initialization after a power loss (kern_display13_combo_phy.hpp):
++// writes only PHY_MISC and the combo PHY A/B registers that sequence programs.
++struct Display13FBComboPHYIO : Display13FBBootIO {
++ explicit Display13FBComboPHYIO(IOMemoryMap *m):Display13FBBootIO{m} {}
++ uint32_t read(uint32_t r) const {return readable(r) ? Display13FBPowerIO::read(r) : UINT32_MAX;}
++ void write(uint32_t r,uint32_t v) {
++  namespace P=Display13ComboPHY;
++  const uint32_t offsets[]={P::TxDW8Group,P::PcsDW1Group,P::CompDW1,P::CompDW9,P::CompDW10,P::CompDW8,P::CompDW0,P::ClDW5};
++  bool allowed=false;
++  for(uint32_t phy=0;phy<P::Count;++phy) {
++   if(r==P::phyMisc(phy))allowed=true;
++   for(auto o:offsets)if(r==P::base(phy)+o)allowed=true;
++  }
++  if(allowed && readable(r))*reinterpret_cast<volatile uint32_t *>(map->getVirtualAddress()+r)=v;
++ }
++};
++// WEXDisplay13ComboPHY, after each restore that found the display powered off
++// on the eDP/DP path: version 1, then per PHY (A, B): initialized before,
++// PORT_COMP_DW0 and PHY_MISC before, initialized after, PORT_COMP_DW0,
++// TX_DW8 lane 0, PCS_DW1 lane 0 and CL_DW5 after.
++static void display13ComboPHYRestore(IOMemoryMap *map) {
++ namespace P=Display13ComboPHY;
++ Display13FBComboPHYIO io{map};uint32_t record[1+8*P::Count]={1};
++ for(uint32_t phy=0;phy<P::Count;++phy) {
++  auto r=record+1+8*phy;const auto b=P::base(phy);
++  r[0]=P::enabled(io,phy);r[1]=io.read(b+P::CompDW0);r[2]=io.read(P::phyMisc(phy));
++  r[3]=r[0] ? 1 : P::init(io,phy);
++  r[4]=io.read(b+P::CompDW0);r[5]=io.read(b+P::TxDW8Lane0);r[6]=io.read(b+P::PcsDW1Lane0);r[7]=io.read(b+P::ClDW5);
++ }
++ IORegistryEntry::getRegistryRoot()->setProperty("WEXDisplay13ComboPHY",record,sizeof(record));
++}
++// The display core registers Linux sets again on resume (kern_display13_core.hpp).
++struct Display13FBCoreIO : Display13FBBootIO {
++ explicit Display13FBCoreIO(IOMemoryMap *m):Display13FBBootIO{m} {}
++ uint32_t read(uint32_t r) const {return readable(r) ? Display13FBPowerIO::read(r) : UINT32_MAX;}
++ void write(uint32_t r,uint32_t v) {
++  namespace K=Display13Core;
++  bool allowed=false;
++  for(const auto &e:K::core)if(r==e.reg)allowed=true;
++  for(uint32_t pipe=0;pipe<K::Pipes;++pipe)if(r==K::pipeChicken(pipe))allowed=true;
++  if(allowed && readable(r))*reinterpret_cast<volatile uint32_t *>(map->getVirtualAddress()+r)=v;
++ }
++};
++// WEXDisplay13Core, after each restore that found the display powered off:
++// version 1, entries written (bit i), then before and after for
++// CHICKEN_MISC_2, XELPD_DISPLAY_ERR_FATAL_MASK, CHICKEN_DCPR_1 and
++// PIPE_CHICKEN A-C (UINT32_MAX: not read).
++static void display13CoreRestore(IOMemoryMap *map) {
++ namespace K=Display13Core;
++ Display13FBCoreIO io{map};const auto wells=io.read(Display13Power::Driver);
++ const auto r=K::restore(io,[&](uint32_t pipe){return Display13FBIRQ::powered(wells,pipe);});
++ constexpr uint32_t n=K::CoreCount+K::Pipes;uint32_t record[2+2*n]={1,r.written};
++ for(uint32_t i=0;i<n;++i) {record[2+i]=r.before[i];record[2+n+i]=r.after[i];}
++ IORegistryEntry::getRegistryRoot()->setProperty("WEXDisplay13Core",record,sizeof(record));
++}
+ // Called with the display owner lock. No framebuffer or connector owns this
+ // transition. Native global wake and a transport that bypasses native wake
+ // both enter here; a second caller must not reset an already running peer.
+@@ -10891,6 +10949,12 @@ bool XE::restoreDisplay13ResourcesLocked(void *power,bool waking) {
+         cold[3]=io.read(reg);return cold[3]!=UINT32_MAX && (cold[3]&1);
+     };
+     result=Display13Power::restore(io,c.bridge.state,c.restorePending,selectDSI);
++    // The combo PHYs lost their initialization with the display power, as in
++    // Linux's display core init. The DSI path restores PHY A from its boot image.
++    if(result.status==Display13Power::Status::Complete && c.restorePending && !callbackXE->adlnOutputWiring.dsi)
++        display13ComboPHYRestore(c.map);
++    // So did the core registers of Linux's display core init, before any plane scans out.
++    if(result.status==Display13Power::Status::Complete && c.restorePending)display13CoreRestore(c.map);
+     if(result.status==Display13Power::Status::Complete && c.restorePending) {
+         // No clock/MBUS writes after any output starts scanning out.
+         if(!Display13FBIRQ::consumersStopped(io,7,c.transcoders))result.status=Display13Power::Status::NotReady;

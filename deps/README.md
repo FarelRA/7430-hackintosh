@@ -13,13 +13,13 @@ Two lock files drive everything:
 `scripts/01-fetch-deps.py` reads both: it clones/fetches each source, moves it
 to the default branch tip (or the locked commit with `--pinned`), links
 `MacKernelSDK` into each consumer, then downloads the release binaries. It
-also fetches one pinned single-file asset — the OcBinaryData boot chime —
-into `vendor/ocbinarydata/` and verifies its SHA-256.
+also fetches the OcBinaryData boot chime as one pinned single-file asset into
+`vendor/ocbinarydata/` and verifies its SHA-256.
 
 ## What is built
 
 Everything in the EFI is compiled from the **tip of its default branch**, not
-from the last tag — that is what the reference 1265U build runs (Lilu 1.7.3,
+from the last tag. That is what the reference 1265U build runs (Lilu 1.7.3,
 VoodooPS2 2.3.8, …). Exact commits are in `sources.lock`.
 
 Only two things are release binaries:

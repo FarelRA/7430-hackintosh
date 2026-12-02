@@ -1,5 +1,5 @@
 /*
- * SSDT-EC-USBX — fake Apple EC + USB power properties.
+ * SSDT-EC-USBX fakes an Apple EC and adds USB power properties.
  * Derived from Aniket601/Universal-AlderLake-IrisXe (BSD-3-Clause).
  * The 7430's real EC is ECDV under \_SB.PC00.LPCB; macOS wants an "EC" device.
  */

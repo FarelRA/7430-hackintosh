@@ -1,5 +1,5 @@
 /*
- * SSDT-PNLF — backlight device for the internal eDP panel.
+ * SSDT-PNLF adds the backlight device for the internal eDP panel.
  * Derived from Aniket601/Universal-AlderLake-IrisXe (BSD-3-Clause).
  * The 7430 has GFX0 under \_SB.PC00 with only _ADR; adding PNLF is safe.
  */

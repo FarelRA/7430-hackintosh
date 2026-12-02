@@ -1,0 +1,64 @@
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index b8dac30..97bac88 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -16276,6 +16276,25 @@ uint32_t XE::wrapTGLLaneMask(void *port) {
+ 	return FunctionCast(wrapTGLLaneMask, callbackXE->orgTGLLaneMask)(port);
+ }
+ 
++// -wex-nogva. WEXNoGVA: revision 1, keys removed before native start, keys
++// removed after it, keys still present after the last pass, native start
++// result (1 true, 2 false). Bit n is tglGVAKeys[n].
++static const char *const tglGVAKeys[] {"IOGVACodec","IOGVAScaler","IOGVABGRAEnc",
++ "IOGVAHEVCDecodeCapabilities","IOGVAHEVCEncodeCapabilities","IOGVAHEVCDecode",
++ "IOVARendererID","IODVDBundleName"};
++static uint32_t tglNoGVAState[5] {1};
++static void tglNoGVARemove(IOService *service,unsigned phase) {
++ if(!service)return;
++ uint32_t removed=0,remaining=0;
++ for(unsigned i=0;i<arrsize(tglGVAKeys);++i) {
++  if(service->getProperty(tglGVAKeys[i])) {service->removeProperty(tglGVAKeys[i]);removed|=1U<<i;}
++  if(service->getProperty(tglGVAKeys[i]))remaining|=1U<<i;
++ }
++ tglNoGVAState[phase?2:1]|=removed;tglNoGVAState[3]=remaining;
++ if(phase)tglNoGVAState[4]=phase;
++ IORegistryEntry::getRegistryRoot()->setProperty("WEXNoGVA",tglNoGVAState,sizeof(tglNoGVAState));
++}
++
+ bool XE::wrapTGLAcceleratorStart(IOService *that, IOService *provider) {
+  if((callbackXE->tglGT2Detected && !callbackXE->tglGT2Ready) ||
+     (callbackXE->display12SmallGTDetected && !callbackXE->display12SmallGTReady) ||
+@@ -16340,6 +16359,12 @@ bool XE::wrapTGLAcceleratorStart(IOService *that, IOService *provider) {
+ 		that->setProperty("Development",copy);copy->release();
+ 		pci->setProperty("N97NativeStartAllowed",true);
+ 	}
++	// -wex-nogva: advertise no hardware video. The 7 personality keys and the
++	// WEX-added IOGVAHEVCDecode are read only by user space (AppleGVA,
++	// VideoToolbox, FairPlay); the donor kext contains none of these strings.
++	const bool noGVA=checkKernelArgument("-wex-nogva");
++	if (noGVA) tglNoGVARemove(that,0);
++	else {
+ 	// The current kernel personality uses 0x1080040, rejected by AppleGVA before
+ 	// AVD_CreateAVDAccelerator. The paired TGL VA donor returns 0x1080080.
+ 	// Align this registry identity only; keep the real PCI ID and TGL bundle.
+@@ -16355,6 +16380,7 @@ bool XE::wrapTGLAcceleratorStart(IOService *that, IOService *provider) {
+ 	if (!that->getProperty("IOGVAHEVCDecode") &&
+ 	    OSDynamicCast(OSDictionary, that->getProperty("IOGVAHEVCDecodeCapabilities")))
+ 		that->setProperty("IOGVAHEVCDecode", "2");
++	}
+ 
+ 	if (!tglBlitScratchSize || (*tglBlitScratchSize!=0xD240 && *tglBlitScratchSize!=0xE000)) {
+ 		SYSLOG("igfx", "TGL blit scratch parameter mismatch");
+@@ -16379,8 +16405,12 @@ bool XE::wrapTGLAcceleratorStart(IOService *that, IOService *provider) {
+ 	tglObserveAccelerator(that, 2, false, 0, reinterpret_cast<uintptr_t>(provider));
+ 	SYSLOG("igfx", "TGL accelerator start entered");
+ 	bool result = FunctionCast(wrapTGLAcceleratorStart, callbackXE->orgTGLAcceleratorStart)(that, provider);
++	// Native start has registered the service; remove anything that reappeared.
++	if (noGVA) tglNoGVARemove(that,result?1:2);
+ 	if (result) IORegistryEntry::getRegistryRoot()->setProperty("TGLIOSurfaceCCSAtStart",
+ 		*reinterpret_cast<uint8_t *>(reinterpret_cast<uint8_t *>(that)+0x1474),32);
++	// -wex-va-vfeg12 only: record whether start programmed the 0xB134 whitelist.
++	if (result && vaVFEG12Requested) vaSampleL3Whitelist(that);
+ 	if (tglHost.owner==that) {
+   tglHostPublish();
+   if (result) {

@@ -1,0 +1,12 @@
+# WhateverXe feature series. Apply in this order to the pinned source.
+power/01-deep-idle-csb-retention.patch
+display/02-edp-optional-link-rate.patch
+display/03-edp-firmware-trained-mode.patch
+display/04-edp-display-sleep-blank.patch
+graphics/05-memory-controller-bypass.patch
+graphics/06-render-engine-without-posh.patch
+graphics/07-gpu-reset-recovery.patch
+graphics/08-posh-buffer-leak-fix.patch
+media/09-va-null-slot-guard.patch
+runtime/10-page-in-patcher.patch
+media/11-va-runtime-guards.patch

@@ -149,8 +149,8 @@ after first boot with `sudo sh tools/wifi-boot/install.sh`.
 ```text
 src/acpi/       SSDT sources, compiled to out/acpi/*.aml
 src/audio/      ALC289 layout 143 + Platforms143.xml
-src/patches/    VoodooInjector plist, VoodooPS2 and WhateverXe patches
-src/kexts/      XHCI-unsupported.kext, SMCDellDDV source
+src/patches/    <project>/<category>/ patch series
+src/kexts/      source trees and ready codeless bundles
 src/usb/        USB port map, source for UTBMap.kext
 config/         OpenCore config template
 scripts/        00-personalize .. 05-verify, plus utbmap.py
@@ -187,7 +187,7 @@ specific to one unit are welcome.
 
    ```sh
    bash -n tools/wifi-boot/*.sh
-   python3 -m py_compile scripts/*.py src/kexts/SMCDellDDV-src/build.py
+   python3 -m py_compile scripts/*.py scripts/lib/*.py src/kexts/smcdellddv/build.py
    python3 scripts/utbmap.py --print
    python3 scripts/04-make-efi.py
    ./scripts/05-verify.py
@@ -198,7 +198,7 @@ specific to one unit are welcome.
 ## License
 
 Our original scripts and docs are MIT; see [LICENSE](LICENSE). Borrowed SSDTs,
-kexts and tools keep their upstream licenses — see [NOTICE.md](NOTICE.md).
+kexts and tools keep their upstream licenses, listed in [NOTICE.md](NOTICE.md).
 WhateverXe/NootedGreen-derived code is **non-commercial** ("Thou Shalt Not
 Profit" for NootedGreen).
 
@@ -208,12 +208,12 @@ Profit" for NootedGreen).
   [WhateverXe-Graphics](https://github.com/b00t0x/WhateverXe-Graphics) for Iris
   Xe acceleration.
 - [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
-  — the primary reference: i7-1265U, Iris Xe `46A8`, Tahoe 26.7.1, BIOS
-  1.41.0. Same SKU; this build was checked on BIOS 1.44.0 and its SSDT renames
-  were re-verified against that DSDT.
+  is the primary reference: i7-1265U, Iris Xe `46A8`, Tahoe 26.7.1, BIOS
+  1.41.0. Same SKU; the target 7430 runs BIOS 1.44.0, and the SSDT renames
+  target that DSDT.
 - [NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI)
-  — i7-1270P, Iris Xe `46A6`, Tahoe 26.7.3; its `UTBMap.kext` and AppleALC
-  path were checked against ours.
+  targets i7-1270P, Iris Xe `46A6`, Tahoe 26.7.3; its `UTBMap.kext` and AppleALC
+  path inform ours.
 - [Aniket601/Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe)
   for the OpenCore base and ACPI templates, and the upstream kext authors
   listed in [NOTICE.md](NOTICE.md).

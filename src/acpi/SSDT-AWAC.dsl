@@ -1,5 +1,5 @@
 /*
- * SSDT-AWAC — disable the ACPI000E wake alarm and fall back to the legacy RTC.
+ * SSDT-AWAC disables the ACPI000E wake alarm and falls back to the legacy RTC.
  * Derived from OpenCore's SSDT-AWAC-DISABLE.dsl (BSD-3-Clause).
  *
  * Our DSDT has a root GNVS field STAS; Device (AWAC) gates its _STA on it.

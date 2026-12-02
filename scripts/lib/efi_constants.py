@@ -1,0 +1,128 @@
+"""Static tables and hardware values used to assemble the EFI."""
+from __future__ import annotations
+
+import base64
+from .paths import ROOT
+
+RELEASES = ROOT / "vendor" / "releases"
+DEFAULT_OUT = ROOT / "out" / "EFI"
+TEMPLATE = ROOT / "config" / "config.template.plist"
+DEFAULT_SMBIOS = ROOT / "local" / "smbios.env"
+
+# Order matters. WEX after Lilu, AMFIAnchor after Lilu, AppleALC before
+# SimpleHDA, VoodooI2C before VoodooI2CHID before VoodooInjector.
+# (Bundle name, MinKernel, MaxKernel)
+KEXTS = [
+    ("Lilu.kext", "", ""),
+    ("VirtualSMC.kext", "", ""),
+    ("SMCBatteryManager.kext", "", ""),
+    ("SMCProcessor.kext", "", ""),
+    ("SMCLightSensor.kext", "", ""),
+    ("SMCDellDDV.kext", "", ""),
+    ("WhateverXe.kext", "", ""),
+    ("AMFIAnchor.kext", "20.0.0", "25.99.99"),
+    ("AMFIAnchorInjector.kext", "20.0.0", "25.99.99"),
+    ("NVMeFix.kext", "", ""),
+    ("ECEnabler.kext", "", ""),
+    ("RestrictEvents.kext", "", ""),
+    ("CpuTscSync.kext", "", ""),
+    ("IntelHybridCores.kext", "", ""),
+    ("AppleALC.kext", "", ""),
+    ("SimpleHDA.kext", "25.0.0", ""),
+    ("VoodooInput.kext", "", ""),
+    ("VoodooI2C.kext", "", ""),
+    ("VoodooI2CHID.kext", "", ""),
+    ("VoodooInjector.kext", "", ""),
+    ("VoodooPS2Controller.kext", "", ""),
+    ("XHCI-unsupported.kext", "", ""),
+    ("USBToolBox.kext", "", ""),
+    ("UTBMap.kext", "", ""),
+    ("ForbiddenItlwm.kext", "25.0.0", ""),
+    ("IntelBluetoothFirmware.kext", "", ""),
+    # BTLEAdvFixup replaces IntelBTPatcher: both hook the same function and
+    # Lilu panics if two plugins do. Do not ship IntelBTPatcher alongside it.
+    ("BTLEAdvFixup.kext", "25.0.0", ""),
+    ("BlueToolFixup.kext", "21.0.0", ""),
+    ("BrightnessKeys.kext", "", ""),
+    ("S0ixStandby.kext", "", ""),
+    # Keyboard/trackpad wake from Deep Idle; needs Lilu, VoodooPS2 and VoodooI2C.
+    ("DeepIdleInputWake.kext", "", ""),
+]
+
+# Plugins that live inside a parent kext. Added only when present.
+PLUGINS = [
+    ("VoodooI2C.kext", "VoodooI2CServices.kext"),
+    ("VoodooI2C.kext", "VoodooGPIO.kext"),
+    ("VoodooPS2Controller.kext", "VoodooPS2Keyboard.kext"),
+]
+
+ACPI_ORDER = [
+    "SSDT-PLUG-ALT.aml",
+    "SSDT-AWAC.aml",
+    "SSDT-EC-USBX.aml",
+    "SSDT-GPI0.aml",
+    "SSDT-PNLF.aml",
+    "SSDT-XOSI.aml",
+    "SSDT-7430-I2C.aml",
+    "SSDT-DEEPIDLE.aml",
+    "SSDT-ALS0.aml",
+]
+
+# AML byte patches, see docs/DESIGN.md. Each Find is unique in the 7430 DSDT.
+ACPI_PATCHES = [
+    {
+        "Comment": "_OSI to XOSI rename (all tables)",
+        "Find": bytes.fromhex("5F4F5349"),
+        "Replace": bytes.fromhex("584F5349"),
+        "Count": 0,
+    },
+    {
+        "Comment": "TPD0 _INI to XINI (ALPS touchpad init)",
+        "Find": bytes.fromhex("5F494E4900A0085B12 54504844".replace(" ", "")),
+        "Replace": bytes.fromhex("58494E4900A0085B12 54504844".replace(" ", "")),
+        "Count": 1,
+    },
+    {
+        "Comment": "TPL0 _INI to XINI (Wacom touchscreen init)",
+        "Find": bytes.fromhex("5F494E4900A01295 4F535953".replace(" ", "")),
+        "Replace": bytes.fromhex("58494E4900A01295 4F535953".replace(" ", "")),
+        "Count": 1,
+    },
+    {
+        "Comment": "TPD0 _STA to XSTA (ALPS touchpad)",
+        "Find": bytes.fromhex("5F53544100A01390 92935450 4454".replace(" ", "")),
+        "Replace": bytes.fromhex("5853544100A01390 92935450 4454".replace(" ", "")),
+        "Count": 1,
+    },
+    {
+        "Comment": "TPL0 _STA to XSTA (Wacom touchscreen)",
+        "Find": bytes.fromhex("5F53544100A01893 47474956 0C050002 0901".replace(" ", "")),
+        "Replace": bytes.fromhex("5853544100A01893 47474956 0C050002 0901".replace(" ", "")),
+        "Count": 1,
+    },
+    {
+        "Comment": "GPI0 _STA to XSTA (Intel GPIO controller)",
+        "Find": bytes.fromhex("145F53544100A00A93 47504844 01".replace(" ", "")),
+        "Replace": bytes.fromhex("145853544100A00A93 47504844 01".replace(" ", "")),
+        "Count": 1,
+    },
+]
+
+DRIVERS = ["OpenRuntime.efi", "AudioDxe.efi", "ResetNvramEntry.efi", "OpenHfsPlus.efi", "OpenCanopy.efi"]
+DRIVER_COMMENTS = {"AudioDxe.efi": "UEFI audio backend for the boot chime"}
+TOOLS = ["OpenShell.efi"]
+
+GPU_PATH = "PciRoot(0x0)/Pci(0x2,0x0)"
+AUDIO_PATH = "PciRoot(0x0)/Pci(0x1F,0x3)"
+# ISHD._ADR is 0x00120000 on this unit (00:12.0), not 0x17.0.
+ISH_PATH = "PciRoot(0x0)/Pci(0x12,0x0)"
+AUDIO_LAYOUT = 143
+# Fetched by 01-fetch-deps.py from a pinned OcBinaryData commit.
+AUDIO_CHIME = ROOT / "vendor" / "ocbinarydata" / "OCEFIAudio_VoiceOver_Boot.mp3"
+
+STOLEN_MEM_60MB = bytes.fromhex("0000C003")
+
+# Ice Lake-U (family 6, model 0x7E) as MacBookPro16,2 reports it. Used to
+# unlock PC10/S0ix on Alder Lake; see docs/DESIGN.md.
+ICE_LAKE_CPUID = base64.b64decode("5QYHAAAAgAAAAAAAAAAAAA==")
+CPUID_MASK = base64.b64decode("/////wAA/wAAAAAAAAAAAA==")

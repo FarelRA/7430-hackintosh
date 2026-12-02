@@ -43,22 +43,23 @@ license and copyright.
 - `EFI/OC/Resources/Audio/OCEFIAudio_VoiceOver_Boot.mp3` is fetched at build
   time from a pinned [OcBinaryData](https://github.com/acidanthera/OcBinaryData)
   commit and is not stored in this repo.
-- `src/patches/whateverxe-csb-resync.patch` is Brandon Edley's (brandonedley)
-  `-wex-s0-csb-resync` work (WEX #203, commit a854010), applied to
-  WhateverXe 0.8.7 (BSD-3-Clause).
-- `src/patches/whateverxe-edp.patch` is built on
+- `src/patches/whateverxe/power/01-deep-idle-csb-retention.patch` carries Brandon
+  Edley's (brandonedley) `-wex-s0-csb-resync` work (WEX #203, commit a854010),
+  applied to WhateverXe 0.8.7 (BSD-3-Clause).
+- `src/patches/whateverxe/display/` is built on
   [instinct457/WhateverXe](https://github.com/instinct457/WhateverXe)'s
   `display13-edp-keep-086` branch (BSD-3-Clause): the Display13 AUX and power
-  groundwork, the firmware-trained `-wex-edp-keep` / `-wex-edp-blank` paths and
-  their tests. The eDP 1.4 optional-link-rate translation added to
+  groundwork, the firmware-trained `-wex-edp-keep` / `-wex-edp-blank` paths.
+  The eDP 1.4 optional-link-rate translation added to
   `WhateverXe/kern_display13_edp_link.hpp` (`Rate`, `parseTable`, `pick`,
-  `rate`, `rateView`, `rateWrite`) and its test are original work in this repo
-  (MIT).
-- `src/patches/voodoops2-shutfix.patch` and the VoodooGPIO TigerLake-LP
-  `start()` fix come from
+  `rate`, `rateView`, `rateWrite`) is original work in this repo (MIT).
+- `src/patches/whateverxe/graphics/07-gpu-reset-recovery.patch` is
+  SaqibAlMalik's `tgl-stability` work (WEX #109, BSD-3-Clause): the render
+  reset-domain restore, the sibling halt and the orphan stamp completion.
+- `src/patches/voodoops2/input/ps2-shutdown-state-fix.patch` comes from
   [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh)
-  (see `docs/COMPARISON.md`). VoodooPS2 and VoodooGPIO are GPL-2.0.
-- `src/kexts/SMCDellDDV-src` is the read-only VirtualSMC fan/temperature plugin
+  (see `docs/COMPARISON.md`). VoodooPS2 is GPL-2.0.
+- `src/kexts/smcdellddv` is the read-only VirtualSMC fan/temperature plugin
   from [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh);
   that repo carries no license file, so treat it as "all rights reserved by
   its author" and keep the attribution.

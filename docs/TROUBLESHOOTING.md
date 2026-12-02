@@ -23,22 +23,24 @@ done
 
 ### A source patch does not apply
 
-`03-build-kexts.py` applies five patches with `git apply` and aborts if they no
-longer match:
+`03-build-kexts.py` resets each generated vendor tree to its pinned commit and
+applies the project's `series` file with `git apply`. It aborts if a patch no
+longer matches. The patch tree is grouped by project and feature:
 
-| Patch | Target |
+| Directory | Target |
 |---|---|
-| `src/patches/voodoops2-shutfix.patch` | `vendor/VoodooPS2` |
-| `src/patches/whateverxe-csb-resync.patch` | `vendor/WhateverXe` |
-| `src/patches/whateverxe-edp.patch` | `vendor/WhateverXe` |
-| `src/patches/whateverxe-tgl-stability.patch` | `vendor/WhateverXe` |
-| VoodooGPIO TigerLake-LP `start()` (inline `python3`) | `vendor/VoodooI2C/Dependencies/VoodooGPIO` |
+| `src/patches/voodoops2` | `vendor/VoodooPS2` |
+| `src/patches/whateverxe/power` | `vendor/WhateverXe` |
+| `src/patches/whateverxe/display` | `vendor/WhateverXe` |
+| `src/patches/whateverxe/graphics` | `vendor/WhateverXe` |
+| `src/patches/whateverxe/media` | `vendor/WhateverXe` |
+| `src/patches/whateverxe/runtime` | `vendor/WhateverXe` |
 
-A fresh `./scripts/01-fetch-deps.py --pinned` resets the trees to the pinned commits. If
-the upstream tip moved, re-read the patch against the new source; do not drop
-the fix silently. The WhateverXe build also asserts that
-`-wex-s0-csb-resync`, `-wex-edp-keep` and `-wex-tgl-gpurec` are present in the
-built binary.
+`src/patches/README.md` lists each patch and the series order.
+A fresh `./scripts/01-fetch-deps.py --pinned` resets the trees to the pinned
+commits. If the upstream tip moved, re-read the patch against the new source;
+do not drop the fix silently. The WhateverXe build also asserts that every
+entry in `WEX_FLAGS` is present in the built binary.
 
 ### `xcodebuild not found` / `xcrun not found`
 
@@ -98,7 +100,7 @@ and update the byte patches in `scripts/04-make-efi.py` plus the table in
 ### Internal keyboard dead after a warm restart
 
 The Dell EC-emulated 8042 is left in macOS's state. Make sure
-`src/patches/voodoops2-shutfix.patch` applied during the build; a cold boot is
+`src/patches/voodoops2/input/ps2-shutdown-state-fix.patch` applied during the build; a cold boot is
 the temporary workaround. To isolate the patch, boot once with `-ps2noshutfix`
 (it logs `ShutFix off`); check `ShutFix FW CommandByte` in ioreg to see whether
 the firmware command byte was readable.
@@ -130,7 +132,7 @@ renames unless the dump shows the firmware resources are wrong.
 ### Cursor jumps while typing
 
 Before SMCDellDDV 1.0.5 the fan/temperature poll ran on the platform
-workloop; a WMDV evaluation takes 85–200 ms and stalls the I2C trackpad, so the
+workloop; a WMDV evaluation takes 85-200 ms and stalls the I2C trackpad, so the
 cursor jumps. This build uses 1.0.8 with its own workloop. If it returns, boot
 once with `-ddvoff` to confirm the sensor kext is the cause.
 
@@ -154,7 +156,7 @@ computes bit rate 0 and fails phase 1 with `Invalid bit rate 0x0`.
 The shipped WEX patch translates the table into the legacy `MAX_LINK_RATE` /
 `LINK_BW_SET` codes the donor understands, writes `LINK_RATE_SET` (`0x115`)
 before `LINK_BW_SET = 0`, and applies the Linux/GOP training order
-(`src/patches/whateverxe-edp.patch`). Check it from macOS:
+(`src/patches/whateverxe/display/`). Check it from macOS:
 
 ```sh
 ioreg -l | grep -E 'WEXEDPRate|WEXEDPFirmwareLink|WEXEDPLink'
@@ -233,7 +235,7 @@ accept the download hit.
 
 ### Wi-Fi reconnect is slow after sleep
 
-40–60 s is a known upstream behaviour. The watchdog only covers the boot
+40-60 s is a known upstream behaviour. The watchdog only covers the boot
 stall, not this.
 
 ## Sleep and power
@@ -268,7 +270,7 @@ pointer has passed its write pointer, and then a `WindowServer` spin/watchdog.
 WhateverXe 0.8.7 does not restore the render-domain registers a GDRST wipes,
 so its own reset path can livelock.
 
-`src/patches/whateverxe-tgl-stability.patch` adds the opt-in recovery:
+`src/patches/whateverxe/graphics/07-gpu-reset-recovery.patch` adds the opt-in recovery:
 
 | Flag | Effect |
 |---|---|
@@ -343,7 +345,7 @@ The shipped `boot-args` is quiet. Add these for one boot only, then remove them.
 | `-s0ixoff` | load S0ixStandby but do nothing (A/B test) |
 | `-s0ixgpuprobe` | store the idle-iGPU probe in NVRAM |
 | `-ddvoff` / `-ddvdbg` | disable SMCDellDDV / enable its log |
-| `ddvdelay=<s>` / `ddvms=<ms>` | change its startup delay (0–600 s) or poll interval |
+| `ddvdelay=<s>` / `ddvms=<ms>` | change its startup delay (0-600 s) or poll interval |
 | `-ps2noshutfix` | disable the VoodooPS2 restart fix |
 | `-wex-edp-keep` | keep the firmware-trained panel link instead of retraining (needs `Resolution = Max`) |
 | `-wex-edp-blank` | display sleep without a link teardown |
