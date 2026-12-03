@@ -137,32 +137,27 @@ security import signing.p12 -k "$TMP/signing.keychain-db" -P "$PASSWORD" \
 security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" \
   "$TMP/signing.keychain-db"
 
-# 3. trust the CA in the admin domain; sudo keeps it non-interactive
-sudo security add-trusted-cert -d -r trustRoot -p codeSign \
-  -k /Library/Keychains/System.keychain ca.pem
-
-# 4. the temporary keychain must also be in the user search list
+# 3. the temporary keychain must be in the user search list
 security list-keychains -d user -s "$TMP/signing.keychain-db" \
   $(security list-keychains -d user | tr -d '"')
 
-# 5. codesign's identity is the SHA-1 from the valid list
-security find-identity -v -p codesigning "$TMP/signing.keychain-db"
+# 4. codesign's identity is the SHA-1 from the identity list
+security find-identity -p codesigning "$TMP/signing.keychain-db"
 codesign --force --deep --sign "$SHA1" \
   --keychain "$TMP/signing.keychain-db" --timestamp=none \
   AppleIntelTGLGraphicsMTLDriver.bundle
 
-# 6. verify before cleanup
+# 5. verify before cleanup
 codesign --verify --strict --verbose=2 AppleIntelTGLGraphicsMTLDriver.bundle
 ```
 
-Cleanup restores the original keychain search list, removes the temporary
-trust setting, and deletes the temporary keychain, even if signing fails.
+Cleanup restores the original keychain search list and deletes the temporary
+keychain, even if signing fails.
 
-A temporary keychain alone is not enough: `security find-identity -v` reports
-zero valid identities until the CA is trusted. The helper adds the root to the
-system trust store for the duration of the build, then removes it. `codesign`
-still needs the identity in the temporary keychain; the trust setting is what
-makes it valid.
+`security find-identity -v` reports zero valid identities because the CA is
+not in the build machine's trust store. That is intentional: `codesign` still
+accepts the imported identity, and AMFI trust comes from the matching
+`AMFIAnchor` provider at boot. No trust setting is added or removed.
 
 The `--timestamp=none` flag keeps the build offline and deterministic. The
 bundle is re-sealed with `--deep`, which signs the nested `CS`,

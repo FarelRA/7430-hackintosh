@@ -106,8 +106,10 @@ The upload is the whole `out/graphics` directory as artifact `7430-graphics`.
 
 Signing uses the built-in **`/usr/bin/codesign`** with a throw-away keychain
 created and deleted by `scripts/03-build-graphics.py`; it also imports the
-leaf key and certificate chain with `security` in a temporary directory. No
-Homebrew, MacPorts or rcodesign package is installed.
+leaf key and certificate chain with `security` in a temporary directory.
+No trust setting is changed on the runner; `codesign` accepts the imported
+identity and AMFI trust comes from the anchor at boot. No Homebrew, MacPorts
+or rcodesign package is installed.
 
 ### Secrets
 

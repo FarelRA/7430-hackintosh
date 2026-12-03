@@ -48,7 +48,7 @@ def _user_keychains() -> list[str]:
 
 def _find_identity(keychain: Path) -> str | None:
     text = _text(_run([
-        "security", "find-identity", "-v", "-p", "codesigning", str(keychain),
+        "security", "find-identity", "-p", "codesigning", str(keychain),
     ]))
     match = re.search(r"\b([0-9A-Fa-f]{40})\b", text)
     return match.group(1) if match else None
@@ -61,7 +61,7 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
     key+chain bundle as one identity.  Everything lives under a temporary
     directory and the keychain is deleted even when signing fails.
     """
-    for tool in ("codesign", "security", "sudo"):
+    for tool in ("codesign", "security"):
         if not shutil.which(tool):
             raise SignError(f"{tool} is required for signing")
     if not Path("/usr/bin/openssl").is_file():
@@ -72,14 +72,12 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
         tmpdir = Path(tmp)
         leaf = tmpdir / "leaf.pem"
         chain = tmpdir / "chain.pem"
-        ca = tmpdir / "ca.pem"
         p12 = tmpdir / "signing.p12"
         keychain = tmpdir / "signing.keychain-db"
         password = secrets.token_hex(16)
 
         leaf.write_bytes(blocks[0])
         chain.write_bytes(b"\n".join(blocks[1:]) + b"\n" if len(blocks) > 1 else b"")
-        ca.write_bytes(blocks[-1])
         p12_cmd = [
             "/usr/bin/openssl", "pkcs12", "-export",
             "-inkey", str(key), "-in", str(leaf),
@@ -93,7 +91,6 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
         _run(p12_cmd)
 
         search_list = _user_keychains()
-        trust_added = False
         try:
             _run(["security", "create-keychain", "-p", password, str(keychain)])
             _run(["security", "set-keychain-settings", "-lut", "21600", str(keychain)])
@@ -113,20 +110,13 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
                 str(keychain), *search_list,
             ])
 
-            # The leaf in the temporary keychain is only a *valid* identity
-            # after the system trust store trusts its CA.  The admin domain
-            # needs no GUI authorization when written with sudo.
-            _run([
-                "sudo", "security", "add-trusted-cert", "-d", "-r", "trustRoot",
-                "-p", "codeSign", "-k", "/Library/Keychains/System.keychain",
-                str(ca),
-            ])
-            trust_added = True
-
+            # codesign accepts the imported identity even though
+            # `find-identity -v` reports it untrusted.  AMFI trust comes from
+            # the matching anchor at boot, not from the build machine.
             identity = _find_identity(keychain)
             if not identity:
                 raise SignError(
-                    "no valid code-signing identity in the temporary keychain"
+                    "no code-signing identity in the temporary keychain"
                 )
 
             _run([
@@ -136,10 +126,6 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
             ])
             verify_bundle(bundle)
         finally:
-            if trust_added:
-                _run([
-                    "sudo", "security", "remove-trusted-cert", "-d", str(ca),
-                ], check=False)
             _run([
                 "security", "list-keychains", "-d", "user", "-s", *search_list,
             ], check=False)
