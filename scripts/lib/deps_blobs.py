@@ -92,10 +92,18 @@ def fetch_releases(force: bool) -> int:
 
         print(f"· {name} ({entry['repo']} {ref})")
         try:
-            if force or not archive.is_file():
+            downloaded = force or not archive.is_file()
+            if downloaded:
                 download(url, archive)
             digest = file_sha256(archive)
             expected = previous.get(name, {}).get("sha256")
+            # A restored CI cache can contain a truncated archive. Treat a
+            # mismatch on an existing file as cache damage and download once
+            # more; a genuine upstream change still fails after that.
+            if expected and expected != digest and not downloaded:
+                print(f"  cached {entry['asset']} does not match the pin; re-downloading")
+                download(url, archive)
+                digest = file_sha256(archive)
             if expected and expected != digest:
                 raise ValueError(
                     f"sha256 mismatch for {entry['asset']}: "
