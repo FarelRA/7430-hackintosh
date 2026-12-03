@@ -47,11 +47,15 @@ log show --last boot --predicate 'process == "kernel"' | grep -iE 'ACPI|Voodoo|W
 system_profiler SPDisplaysDataType
 ioreg -lw0 | grep -i 'WhateverXe\|IOAccelerator'
 ioreg -l | grep -E 'WEXEDPRate|WEXEDPFirmwareLink|WEXEDPLink|WEXEDPKeep'
+ioreg -l | grep -E 'TGLHostRPSReady|TGLPowerSample'
+sudo powermetrics --samplers gpu_power -n 2 -i 1000 | grep 'GPU Busy'
 ```
 
 | Check | Expected |
 |---|---|
 | iGPU name | Intel Iris Xe Graphics, 1536 MB-ish |
+| GPU host RPS | `TGLHostRPSReady = Yes`; `TGLPowerSample` present |
+| GPU busy | non-zero `GPU Busy` while dragging a window, not a flat `0.00%` |
 | Metal | `Metal: Supported, feature set macOS GPUFamily2 v1` (or newer) |
 | Internal eDP | 1920×1080, no offset/tearing |
 | eDP optional rate | `WEXEDPRate` lists the `0x010` table, selects the panel's rate and shows `0x0A` (2.7 Gbps); `LINK_BW_SET` stays 0 |

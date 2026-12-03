@@ -242,6 +242,21 @@ package provides `AppleIntelTGLGraphics.kext`,
 `AppleIntelTGLGraphicsFramebuffer.kext` and `AppleIntelTGLCompat.kext`; it is
 installed inside macOS, not in the EFI.
 
+The 7430's mobile TGL framebuffer takes WEX's Display13 path
+(`processDisplay13Framebuffer`), not `processKextFull`. On 0.8.7 that path
+skipped `xelpInstallHostRPS`, the host replacement for GuC frequency control
+when `-disablegfxfirmware` is set. The result was no `TGLHostRPSReady`, no
+`TGLPowerSample`, `GPU Busy 0%`, and WindowServer/Electron compositing on the
+CPU at 50-180%, which reads as system-wide sluggishness. The `graphics` series
+installs the same host RPS callback on the Display13 path. Verify
+`TGLHostRPSReady = Yes` and non-zero GPU busy under a moving window.
+
+The signed `impostor.dylib` in the Graphics package also runs `dladdr` on
+every Metal render pass (`IGRenderPass::initWithDescriptor`), which
+`sample`s as `dyld3::MachOLoaded::findClosestSymbol`. That is a second,
+smaller CPU cost in WindowServer and every GPU process; it needs a
+Graphics-package rebuild, so it is not part of the kext series yet.
+
 The 7430's internal eDP panel (a Sharp `LQ140M1` on this unit) is an eDP 1.4
 **optional-link-rate** sink:
 `DPCD 0x001` (`MAX_LINK_RATE`) is `0`, and the real rates are the little-endian

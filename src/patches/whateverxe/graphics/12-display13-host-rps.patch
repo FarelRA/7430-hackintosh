@@ -1,0 +1,19 @@
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index 97bac88..5632454 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -5854,6 +5854,14 @@ bool XE::processDisplay13Framebuffer(KernelPatcher &patcher,size_t index,mach_vm
+  if(hostRPSRequested)hostRPSReady=xelpInstallHostRPS(patcher,index,address,size);
+  IORegistryEntry::getRegistryRoot()->setProperty("N97HostRPSRequested",hostRPSRequested);
+  IORegistryEntry::getRegistryRoot()->setProperty("N97HostRPSReady",hostRPSReady);
++ // TGL mobile Display13 also bypasses processKextFull. Install the same
++ // host RPS callback so -disablegfxfirmware still has a GPU frequency owner.
++ if (tglAcceleratorRequested && checkKernelArgument("-disablegfxfirmware") &&
++     !checkKernelArgument("-wex-no-host-rps")) {
++  const bool ready=xelpInstallHostRPS(patcher,index,address,size);
++  IORegistryEntry::getRegistryRoot()->setProperty("TGLHostRPSReady",ready);
++  patcher.clearError();
++ }
+ 	KernelPatcher::RouteRequest references[] {
+ 		{symbols[0],wrapAlderLakeNPowerInit,orgAlderLakeNPowerReferences[0]},
+ 		{symbols[1],wrapAlderLakeNPowerGetPG,orgAlderLakeNPowerReferences[1]},

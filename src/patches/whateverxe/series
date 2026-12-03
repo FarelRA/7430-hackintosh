@@ -10,3 +10,4 @@ graphics/08-posh-buffer-leak-fix.patch
 media/09-va-null-slot-guard.patch
 runtime/10-page-in-patcher.patch
 media/11-va-runtime-guards.patch
+graphics/12-display13-host-rps.patch

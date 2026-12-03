@@ -417,6 +417,9 @@ def test_graphics(loaded_text):
     check("WhateverXe", kext_loaded("org.b00t0x.WhateverXe", loaded_text),
           kext_version("org.b00t0x.WhateverXe", loaded_text) or "not loaded")
     root = root_props()
+    check("GPU host RPS", root.get("TGLHostRPSReady") is True,
+          "TGLHostRPSReady=Yes" if root.get("TGLHostRPSReady") is True
+          else "missing; GPU frequency control is not installed")
     for key in ("WEXEDPRate", "WEXEDPFirmwareLink", "WEXEDPLink", "WEXBootLinkHookReady"):
         check(f"WEX {key}", key in root, "present" if key in root else "missing", warn=True)
     check("IOAccelerator", bool(ioreg_plist("IOAccelerator")), "present")
