@@ -1,8 +1,12 @@
 """Upstream kext builds driven by Xcode or the vendor build scripts."""
 from __future__ import annotations
 
+import hashlib
+import json
 import plistlib
 import shutil
+import subprocess
+import zlib
 
 from .build_common import (
     DEPS,
@@ -13,6 +17,7 @@ from .build_common import (
     die,
     ensure_lilu_dev,
 )
+from .efi_constants import AUDIO_LAYOUT
 from .paths import SRC
 
 
@@ -122,58 +127,7 @@ def build_voodooinput(jobs: int) -> None:
     seed_voodooinput()
 
 
-def apply_audio_layout() -> None:
-    dest = DEPS / "AppleALC" / "Resources" / "ALC289"
-    if not dest.is_dir():
-        die("AppleALC not fetched")
-    for name in ("layout143.xml", "Platforms143.xml"):
-        shutil.copy2(SRC / "audio" / name, dest / name)
-
-    info = dest / "Info.plist"
-    with open(info, "rb") as f:
-        data = plistlib.load(f)
-    for key, path in (("Layouts", "layout143.xml.zlib"), ("Platforms", "Platforms143.xml.zlib")):
-        entries = data["Files"][key]
-        if not any(entry.get("Id") == 143 for entry in entries):
-            entries.append({
-                "Comment": "Dell Latitude 7430 2-in-1 (ALC289, custom)",
-                "Id": 143,
-                "Path": path,
-            })
-    with open(info, "wb") as f:
-        plistlib.dump(data, f)
-
-    # AppleALC matches the layout through HDAConfigDefault, which lives in
-    # PinConfigs.kext, not in the per-codec Info.plist. Clone the upstream
-    # ALC289 layout 13 entry (layout 143 is layout 13 under a new ID) so
-    # AppleALC advertises and applies 143.
-    pinconfigs = DEPS / "AppleALC" / "Resources" / "PinConfigs.kext" / "Contents" / "Info.plist"
-    with open(pinconfigs, "rb") as f:
-        pin_data = plistlib.load(f)
-    defaults = pin_data["IOKitPersonalities"]["as.vit9696.AppleALC"]["HDAConfigDefault"]
-    if not any(entry.get("CodecID") == 283902601 and entry.get("LayoutID") == 143
-               for entry in defaults):
-        source = next((entry for entry in defaults
-                       if entry.get("CodecID") == 283902601 and entry.get("LayoutID") == 13),
-                      None)
-        if source is None:
-            die("AppleALC has no ALC289 layout 13 to clone for layout 143")
-        entry = dict(source)
-        entry["LayoutID"] = 143
-        entry["Comment"] = "Dell Latitude 7430 2-in-1 (ALC289, custom)"
-        defaults.append(entry)
-    with open(pinconfigs, "wb") as f:
-        plistlib.dump(pin_data, f)
-
-    for pattern in ("layout143.xml.zlib*", "Platforms143.xml.zlib*",
-                    "layout143.xml.md5", "Platforms143.xml.md5"):
-        for path in dest.glob(pattern):
-            path.unlink()
-    print("  applied ALC289 layout 143")
-
-
 def build_applealc(jobs: int) -> None:
-    apply_audio_layout()
     build_xcode("AppleALC", DEPS / "AppleALC" / "AppleALC.xcodeproj", "AppleALC", jobs)
 
 
@@ -220,5 +174,81 @@ def build_intelbluetooth(jobs: int) -> None:
                 "IntelBluetoothFirmware", jobs)
 
 
+def _resource_plist(data: bytes) -> dict:
+    """Decode AppleALC's bare XML dict resource."""
+    return plistlib.loads(
+        b'<?xml version="1.0" encoding="UTF-8"?>\n'
+        b'<plist version="1.0">\n'
+        + zlib.decompress(data)
+        + b'\n</plist>\n'
+    )
+
+
+def seed_simplehda_layout() -> None:
+    """Teach the restored AppleHDA the verified ALC289 layout.
+
+    SimpleHDA serves AppleHDA resources from its own embedded payload, so
+    AppleALC's layout hook never sees them. Copy AppleALC's ALC289 layout
+    and merge the matching PathMap into Platforms.xml. The stock payload
+    has a layout 93 for a different codec, so replacing it is required.
+    """
+    alc = DEPS / "AppleALC" / "Resources" / "ALC289"
+    resources = (DEPS / "SimpleHDA" / "Resources" / "AppleHDA.kext" /
+                 "Contents" / "Resources")
+    layout = alc / f"layout{AUDIO_LAYOUT}.xml.zlib"
+    platforms_fragment = alc / f"Platforms{AUDIO_LAYOUT}.xml.zlib"
+    if not layout.is_file() or not platforms_fragment.is_file():
+        die(f"AppleALC did not produce the ALC289 layout {AUDIO_LAYOUT} resources")
+    if not (resources / "Platforms.xml.zlib").is_file():
+        die("SimpleHDA AppleHDA resources are missing")
+
+    layout_doc = _resource_plist(layout.read_bytes())
+    refs = {ref["PathMapID"] for ref in layout_doc.get("PathMapRef", [])}
+    if not refs:
+        die(f"ALC289 layout {AUDIO_LAYOUT} has no PathMapRef")
+
+    shutil.copy2(layout, resources / layout.name)
+
+    platforms_path = resources / "Platforms.xml.zlib"
+    with open(platforms_path, "rb") as f:
+        platforms = plistlib.loads(zlib.decompress(f.read()))
+    fragment = _resource_plist(platforms_fragment.read_bytes())
+    known = {entry.get("PathMapID") for entry in platforms.get("PathMaps", [])}
+    for entry in fragment.get("PathMaps", []):
+        if entry.get("PathMapID") in refs and entry.get("PathMapID") not in known:
+            platforms["PathMaps"].append(entry)
+            known.add(entry.get("PathMapID"))
+    missing = refs - known
+    if missing:
+        die(f"Platforms.xml is missing PathMapID(s) {sorted(missing)}")
+    with open(platforms_path, "wb") as f:
+        f.write(zlib.compress(plistlib.dumps(platforms)))
+
+    # The payload is Apple-signed, and adding a resource invalidates the
+    # bundle seal that SimpleHDA verifies. Re-sign the outer bundle ad hoc;
+    # its nested code signatures remain valid.
+    bundle = resources.parents[1]
+    subprocess.run(
+        ["codesign", "--force", "--sign", "-",
+         "--preserve-metadata=entitlements", str(bundle)],
+        check=True,
+    )
+
+    # SimpleHDA verifies the final payload against this manifest before
+    # building. Regenerate it after the resource changes and re-sign so the
+    # checks cover what is actually embedded.
+    manifest_path = DEPS / "SimpleHDA" / "Resources" / "AppleHDA.json"
+    with open(manifest_path, "rb") as f:
+        manifest = json.load(f)
+    manifest["files"] = {
+        path.relative_to(bundle).as_posix(): hashlib.sha256(
+            path.read_bytes()).hexdigest()
+        for path in sorted(bundle.rglob("*")) if path.is_file()
+    }
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
+
+
 def build_simplehda(jobs: int) -> None:
+    seed_simplehda_layout()
     build_xcode("SimpleHDA", DEPS / "SimpleHDA" / "SimpleHDA.xcodeproj", "SimpleHDA", jobs)

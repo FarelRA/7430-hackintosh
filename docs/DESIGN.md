@@ -42,10 +42,10 @@ maintained upstream projects instead of forking one:
 | EFI scaffold | [Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe) | OpenCore base, Dell preset, ACPI templates |
 | ACPI | **this repo** | 7430 2-in-1 SSDTs from the model's DSDT |
 | Input | [VoodooI2C](https://github.com/VoodooI2C/VoodooI2C) + [VoodooI2CHID](https://github.com/VoodooI2C/VoodooI2CHID) + [VoodooInjector](https://github.com/Qonfused/VoodooInjector) | ALPS trackpad + Wacom touchscreen |
-| Audio | [AppleALC](https://github.com/acidanthera/AppleALC) + [SimpleHDA](https://github.com/laobamac/SimpleHDA) | custom ALC289 layout on Tahoe |
+| Audio | [AppleALC](https://github.com/acidanthera/AppleALC) + [SimpleHDA](https://github.com/laobamac/SimpleHDA) | ALC289 layout 93 on Tahoe |
 | Wi-Fi | [ForbiddenItlwm](https://github.com/retropineaple/ForbiddenItlwm) + BTLEAdvFixup | AX211 Wi-Fi 6 + AirDrop/AWDL |
 | Bluetooth | [IntelBluetoothFirmware](https://github.com/OpenIntelWireless/IntelBluetoothFirmware) + BTLEAdvFixup | AX211 Bluetooth + BLE advertising |
-| USB | [USBToolBox](https://github.com/USBToolBox/kext) + generated `UTBMap` | 15-port map, ADL-P PCH `51ed` binding |
+| USB | [USBToolBox](https://github.com/USBToolBox/kext) + `UTBDefault` | ADL-P PCH `51ed` binding, no custom map |
 | Sleep | [S0ixStandby](https://github.com/labrouss/S0ixStandby) | Deep Idle sleep |
 | Scheduling | [IntelHybridCores](https://github.com/rodgod-rr/IntelHybridCores) | P/E core affinity (`hcpower=4,2`) |
 | Sensors | **SMCDellDDV** (`src/kexts/`) | Dell WMI fan RPM + temperatures |
@@ -121,33 +121,36 @@ touch devices carry `_CID = PNP0C50`; `TPL0._HID` resolves to `WCOM498D` and
 
 ## Audio
 
-`src/audio/layout143.xml` is AppleALC's ALC289 `layout13` (Dell XPS 15 9500)
-with `LayoutID` changed to **143**; `Platforms143.xml` is `Platforms13.xml`.
-Layout 13 references `PathMapID 13`, so that value stays 13 inside both files;
-AppleALC selects the platform by the file `Id` (143). The build also clones
-layout 13's `HDAConfigDefault` entry from `Resources/PinConfigs.kext`, because
-that is where AppleALC matches a layout and its pin configuration. Without
-that entry AppleALC ignores the custom files and falls back to the firmware
-layout.
+macOS 26 removed `AppleHDA.kext`, so the stack is `Lilu -> AppleALC ->
+SimpleHDA`. AppleALC supplies the ALC289 pin configuration; SimpleHDA
+restores the AppleHDA binary and its resources. `DisableLinkeditJettison` is
+true.
 
-The boot chime is a separate, UEFI-only path: `AudioDxe.efi` plus
-`UEFI > Audio` and `EFI/OC/Resources/Audio/OCEFIAudio_VoiceOver_Boot.mp3`
-(pinned OcBinaryData asset fetched by `01-fetch-deps.py`). It plays before
-macOS starts and does not depend on AppleALC, SimpleHDA or the installed
-system volume.
+The 7430 uses **ALC289 layout 93**. This is the layout verified on the same
+model (SimpleHDA issue #6), not a graph inferred from another XPS. SimpleHDA
+1.0.3 serves AppleHDA resources from its own embedded payload, so the stock
+layout 93 (a different codec, `PathMapID 57`) would be used if left alone.
+`scripts/lib/build_vendor.py` replaces it with AppleALC's ALC289 layout 93
+and merges AppleALC's `PathMapID 289` into the payload's `Platforms.xml`
+before SimpleHDA is built. The AppleHDA bundle is re-signed and its manifest
+is regenerated.
+
+HDEF carries `layout-id` and `apple-layout-id` 93. AppleALC reads
+`layout-id`; Lilu reports `apple-layout-id` to AppleHDA. Both are set in
+`DeviceProperties`, and `boot-args` does not repeat `alcid`.
 
 From the local ALC289 codec dump (subsystem `1028:0B0C`):
 
 | Function | Pin | Path |
 |---|---|---|
-| Internal speaker | `0x14` | → DAC `0x02` |
-| Headphone jack | `0x21` | → DAC `0x03` (headphone volume control) |
-| Internal mic | `0x12` | → mux `0x24` → ADC `0x07` |
-| Headset mic | `0x19` | → mixer `0x23` → ADC `0x08` |
-| Headphone mic (alt) | `0x1b` | → ADC `0x09` path |
+| Internal speaker | `0x14` | -> DAC `0x02` |
+| Headphone jack | `0x21` | -> DAC `0x03` (headphone volume control) |
+| Internal mic | `0x12` | -> mux `0x24` -> ADC `0x07` |
+| Headset mic | `0x19` | -> mixer `0x23` -> ADC `0x08` |
+| Headphone mic (alt) | `0x1b` | -> ADC `0x09` path |
 | Line out | `0x16` | present but not wired on this chassis |
 
-Layout 13 already matches the dump:
+Layout 93 covers the dump:
 
 ```text
 input  0: 0x07 -> 0x24 -> 0x12        (internal mic)
@@ -155,27 +158,27 @@ input  1: 0x08 -> 0x23 -> 0x13/0x19   (headset mic)
 output 0: 0x14 -> 0x02, 0x21 -> 0x03  (speaker + headphone)
 ```
 
-macOS 26 removed `AppleHDA.kext`, so the stack is `Lilu → AppleALC →
-SimpleHDA`; AppleALC alone is silent. `DisableLinkeditJettison` is true.
 VoodooHDA in `/Library/Extensions` is the alternate driver, not part of the
-EFI.
+EFI. UEFI audio stays off (`UEFI > Audio > AudioSupport = false`); there is
+no boot chime.
 
 ## USB
 
-Two separate problems need two kexts:
+The PCH xHCI is `8086:51ed`. macOS matches the class natively, but the
+600-series PCH still needs the focused `AppleUSBXHCISPT` personality for
+reliable startup; `XHCI-unsupported.kext` provides that one personality.
 
-1. **The firmware declares 24 ports.** `\_SB.PC00.XHCI.RHUB` has
-   `HS01..HS14` and `SS01..SS10`; the controller has 12 USB2 and 4 USB3
-   ports. macOS stops at 15 ports per controller, so SuperSpeed ports fall
-   off the end. `UTBMap.kext` fixes the map.
-2. **`8086:51ed` is not in Apple's xHCI list.** `XHCI-unsupported.kext`
-   injects the `AppleUSBXHCISPT` personality for the Alder Lake-P PCH.
-   Without it macOS never attaches `AppleUSBXHCI` to the PCH controller.
+The working stack is Reference A's: `XHCI-unsupported` (`AppleUSBXHCISPT`),
+`USBToolBox`, and `UTBDefault`. `USBToolBox` removes the firmware RHUB
+definitions and `UTBDefault` attaches it to every xHCI controller. No custom
+port map is injected. macOS enumerates the controller's 16 ports and applies
+its 15-port limit; the ports that matter on this chassis are inside it:
+USB-A `HS03`/`SS01`, webcam `HS06`, fingerprint `HS08`, Bluetooth `HS10`.
 
-`USBToolBox.kext` removes the ACPI port definitions and injects the map, so
-`src/usb/ports.json` uses **hardware** indexes, not ACPI `_ADR` values.
-`scripts/utbmap.py` turns the JSON into `UTBMap.kext` on every EFI
-assembly.
+A custom `UTBMap` with `port-count 15` was the failure mode:
+`AppleUSBXHCI::createPorts` rejected the controller's speed table and
+`start()` powered the controller to D3, so no ports existed. The no-map
+stack is the known-good configuration on this model.
 
 Read from `/sys/kernel/debug/usb/xhci/` on the 7430:
 
@@ -186,7 +189,7 @@ Read from `/sys/kernel/debug/usb/xhci/` on the 7430:
 
 The runtime ACPI namespace is `HS01..HS10`, `USR1`, `USR2`, `SS01..SS04`.
 `USR1`/`USR2` are redirection ports at hardware indexes 11/12, not physical
-connectors, so they are not mapped.
+connectors.
 
 | Port | Name | Type |
 |---|---|---|
@@ -197,19 +200,10 @@ connectors, so they are not mapped.
 | 14-15 | `SS02` to `SS03` | 3, PCH SuperSpeed lanes, no confirmed connector |
 | `TXHC` 1-3 | `HS01`, `SS01`, `SS02` | 9, USB-C |
 
-Port 16 (`SS04`) is dropped so the controller stays inside the 15-port limit.
-Internal devices are the webcam (6), BCM58200 (8) and AX211 Bluetooth (10);
-they must be `255` or macOS powers the Bluetooth radio down as removable.
-
-The USB-A assignment is now confirmed, not inferred: a `1a40:0101` USB 2.0 hub
-plugged into the USB-A enumerates on PCH root port **3** (`HS03`), next to the
-webcam on 6, the BCM58200 on 8 and Bluetooth on 10. Its SuperSpeed lane is
-`SS01` (port 13) is the only PCH SuperSpeed connector; both USB-C ports are on
-`TXHC`. The hub is USB 2.0, so it proves the USB 2 lane; a USB 3 device plugged
-directly into the USB-A should light up port 13. `ports.json` records this.
-Re-check on another unit with `tools/probe-usb.py`; `05-verify.py` rejects an
-oversized map, duplicate ports, a wrong `port-count`, a missing `XHCI`
-personality, or internal ports not marked `255`.
+The USB-A assignment is from Reference A, confirmed there with a `1a40:0101`
+USB 2.0 hub on PCH root port **3** (`HS03`); its SuperSpeed lane is `SS01`.
+Both USB-C ports are on `TXHC`. Re-check on another unit with Linux; the port
+that reports `CCS` is the one in use.
 
 ## Graphics (Iris Xe)
 
@@ -315,9 +309,8 @@ router's channel instead of taking a dedicated one, which keeps downloads at
 the ~345 Mbps measured with `-itlawdlnocoexmulti`.
 
 Upstream issue #20 (`SSM_EVENT_FW_LOADED` missed at boot) is still open in
-beta.1, so `tools/wifi-boot/` installs a one-shot LaunchDaemon that waits
-240 s and toggles `en0` at most twice. Before a macOS update, boot once
-without `-btleadv`.
+beta.1; toggle Wi-Fi off and on once after a boot that misses it. Before a
+macOS update, boot once without `-btleadv`.
 
 ## Input
 
@@ -371,7 +364,6 @@ npci=0x2000
 -s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm -s0ixpwrbtnwake -s0ixrefclk -s0ixd3
 -itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff -btleadvnodupfilter
 -itlwmwpa3 -btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2
-alcid=143
 ```
 
 | Argument | Why |
@@ -402,7 +394,9 @@ alcid=143
 | `-itlawdlnocoexmulti` | AirDrop shares the radio channel by default; this restores ~345 Mbps down |
 | `itlwm_he=1` | Wi-Fi 6 on ForbiddenItlwm |
 | `hcpower=4,2` | IntelHybridCores: P/E mode 4 on battery, 2 on charger |
-| `alcid=143` | the custom ALC289 layout |
+
+The ALC289 layout is set in `DeviceProperties`, not in `boot-args`; see
+[Audio](#audio).
 
 The eDP optional-rate path is the default and needs no argument. `-wex-edp-keep`
 is a one-boot mode for a panel that will not retrain; it needs
@@ -457,9 +451,9 @@ natively.
 Audio at `PciRoot(0x0)/Pci(0x1F,0x3)`:
 
 ```text
-layout-id         = 8F000000   # 143 little-endian
+layout-id         = 5D000000   # 93 little-endian
+apple-layout-id   = 5D000000   # 93 little-endian
 hda-gfx           = "onboard-1"
-AFGLowPowerState = 00000000
 ```
 
 Integrated Sensor Hub at `PciRoot(0x0)/Pci(0x12,0x0)`:
@@ -503,8 +497,8 @@ which `00-personalize.py` reads automatically.
    the 7430's ALPS touchpad is I2C-HID and already handled by VoodooI2C.
    The controller's embedded `VoodooInput` is removed so it cannot duplicate
    the standalone one.
-7. `XHCI-unsupported` (claims `8086:51ed`), then `USBToolBox` + `UTBMap`.
-   `UTBMap` must come after `USBToolBox`; it links against it.
+7. `XHCI-unsupported` (claims `8086:51ed`), then `USBToolBox` + `UTBDefault`.
+   `UTBDefault` must come after `USBToolBox`; it links against it.
 8. `ForbiddenItlwm`, then `IntelBluetoothFirmware`, `BTLEAdvFixup`,
    `BlueToolFixup`, `S0ixStandby`.
 
@@ -517,7 +511,7 @@ load). Never enable `WhateverGreen` together with `WhateverXe`.
 |---|---|---|
 | DSDT dump, SSDT authoring, `iasl` | Linux or macOS | `iasl` is portable |
 | `config.plist` generation, EFI assembly | Linux or macOS | Python `plistlib` |
-| AppleALC layout XML, VoodooInjector plist | Linux or macOS | text/plist |
+| SimpleHDA layout seed, VoodooInjector plist | Linux or macOS | text/plist |
 | Kext compilation | macOS | needs `xcrun`, MacKernelSDK, Xcode CLT |
 | Graphics package install | macOS | signed payloads + AuxKC |
 | Hardware testing | the laptop | no substitute |

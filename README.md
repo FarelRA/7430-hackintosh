@@ -47,7 +47,7 @@ The same EFI boots the Tahoe 26.7.1 Recovery environment from USB.
 | Wi-Fi / AirDrop | AX211 Wi-Fi 6, AWDL, AirDrop/Handoff | Wi-Fi verified in Recovery; AWDL/AirDrop need installed macOS |
 | Bluetooth | AX211 pairs mouse/keyboard/TWS | Needs installed macOS |
 | Sleep / S0ix | PC10 > 90 %, wake by power button/lid | **Enabled**; verify on your unit |
-| USB | 13 PCH + 3 TXHC ports, USB-A on 3/13 | USB-A USB2 lane confirmed with a hub; re-check the map on your unit |
+| USB | PCH + TXHC ports, USB-A on `HS03`/`SS01` | `XHCI-unsupported` + `USBToolBox` + `UTBDefault`; verify on your unit |
 | Battery / fan / temps | battery %, `SMCDellDDV` fan RPM/temps | Needs installed macOS |
 | NVMe / camera | NVMe I/O, UVC camera | Needs installed macOS |
 | Fingerprint | BCM58200 | Unsupported (Linux only) |
@@ -63,22 +63,24 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
   the whole system down.
 - **ACPI:** SSDT pack from the 7430 DSDT, including `SSDT-7430-I2C`
   for the dual I2C-HID touch devices and `SSDT-DEEPIDLE` for S0ix.
-- **Audio:** custom AppleALC ALC289 layout `143` + SimpleHDA (Tahoe has no
-  `AppleHDA.kext`), plus an OpenCore boot chime through `AudioDxe`.
+- **Audio:** AppleALC ALC289 layout `93` + SimpleHDA (Tahoe has no
+  `AppleHDA.kext`). The build seeds AppleALC's layout 93 and `Platforms93`
+  into SimpleHDA's AppleHDA payload.
 - **Input:** VoodooI2C + VoodooI2CHID + VoodooInjector for ALPS `0488:101A`
   and Wacom `056A:498D`; VoodooPS2 shutfix for warm restarts.
 - **Wi-Fi / AirDrop:** ForbiddenItlwm + BTLEAdvFixup (no `IntelBTPatcher`).
-- **USB:** generated `UTBMap.kext` plus `XHCI-unsupported.kext` for the
-  Alder Lake-P PCH `8086:51ed`.
+- **USB:** `XHCI-unsupported.kext` (`AppleUSBXHCISPT`) plus `USBToolBox` and
+  `UTBDefault` for the Alder Lake-P PCH `8086:51ed`; no custom port map.
 - **Sleep:** enabled by default; S0ixStandby + Ice Lake CPUID spoof + WEX
   csb-resync patch, experimental S0ix flags on, lid wake from `LID0._PRW`,
   keyboard/trackpad wake via `DeepIdleInputWake`.
 - **Sensors / scheduling:** SMCDellDDV fan and temperatures, SMCLightSensor
   over `SSDT-ALS0`, IntelHybridCores `hcpower=4,2`.
 
-Every kext is built from the tip of its upstream default branch, pinned by
-commit in [`deps/sources.lock`](deps/sources.lock). No prebuilt kexts:
-only OpenCore and WhateverXe-Graphics are downloaded binaries.
+Every compiled kext is built from the tip of its upstream default branch,
+pinned by commit in [`deps/sources.lock`](deps/sources.lock). The plist-only USB
+kexts are built from source; only OpenCore and WhateverXe-Graphics are
+downloaded binaries.
 
 ## Requirements
 
@@ -92,7 +94,7 @@ only OpenCore and WhateverXe-Graphics are downloaded binaries.
 ## Installation
 
 ```sh
-# 1. fetch sources (latest by default) + release binaries + boot chime
+# 1. fetch sources (latest by default) + release binaries
 ./scripts/01-fetch-deps.py
 
 # 2. compile the SSDTs (needs iasl)
@@ -141,21 +143,17 @@ gh run download <run-id> -n 7430-custom-kexts -D /tmp/7430-kexts
 ```
 
 The artifact carries placeholder SMBIOS values; personalize it or edit
-`PlatformInfo > Generic` before real use. Install the Wi-Fi boot watchdog
-after first boot with `sudo sh tools/wifi-boot/install.sh`.
+`PlatformInfo > Generic` before real use.
 
 ## Project layout
 
 ```text
 src/acpi/       SSDT sources, compiled to out/acpi/*.aml
-src/audio/      ALC289 layout 143 + Platforms143.xml
 src/patches/    <project>/<category>/ patch series
-src/kexts/      source trees and ready codeless bundles
-src/usb/        USB port map, source for UTBMap.kext
+src/kexts/      kext source trees
 config/         OpenCore config template
-scripts/        00-personalize .. 05-verify, plus utbmap.py
+scripts/        00-personalize .. 05-verify
 deps/           pinned commits, release manifest and hashes
-tools/          probe-usb.py + Wi-Fi boot watchdog (POSIX sh)
 docs/           install, testing, troubleshooting, BIOS, design, comparison
 local/          your DSDT dump + smbios.env (gitignored; only README is tracked)
 ```
@@ -186,9 +184,8 @@ specific to one unit are welcome.
 3. Run the local checks before sending a change:
 
    ```sh
-   bash -n tools/wifi-boot/*.sh
-   python3 -m py_compile scripts/*.py scripts/lib/*.py src/kexts/smcdellddv/build.py
-   python3 scripts/utbmap.py --print
+   python3 -m py_compile scripts/*.py scripts/lib/*.py \
+     src/kexts/smcdellddv/build.py
    python3 scripts/04-make-efi.py
    ./scripts/05-verify.py
    ```
@@ -212,8 +209,8 @@ Profit" for NootedGreen).
   1.41.0. Same SKU; the target 7430 runs BIOS 1.44.0, and the SSDT renames
   target that DSDT.
 - [NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI)
-  targets i7-1270P, Iris Xe `46A6`, Tahoe 26.7.3; its `UTBMap.kext` and AppleALC
-  path inform ours.
+  targets i7-1270P, Iris Xe `46A6`, Tahoe 26.7.3; its USB and AppleALC
+  paths inform ours.
 - [Aniket601/Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe)
   for the OpenCore base and ACPI templates, and the upstream kext authors
   listed in [NOTICE.md](NOTICE.md).

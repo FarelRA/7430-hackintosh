@@ -36,7 +36,7 @@ KEXTS = [
     ("VoodooPS2Controller.kext", "", ""),
     ("XHCI-unsupported.kext", "", ""),
     ("USBToolBox.kext", "", ""),
-    ("UTBMap.kext", "", ""),
+    ("UTBDefault.kext", "", ""),
     ("ForbiddenItlwm.kext", "25.0.0", ""),
     ("IntelBluetoothFirmware.kext", "", ""),
     # BTLEAdvFixup replaces IntelBTPatcher: both hook the same function and
@@ -108,17 +108,16 @@ ACPI_PATCHES = [
     },
 ]
 
-DRIVERS = ["OpenRuntime.efi", "AudioDxe.efi", "ResetNvramEntry.efi", "OpenHfsPlus.efi", "OpenCanopy.efi"]
-DRIVER_COMMENTS = {"AudioDxe.efi": "UEFI audio backend for the boot chime"}
+DRIVERS = ["OpenRuntime.efi", "ResetNvramEntry.efi", "OpenHfsPlus.efi"]
 TOOLS = ["OpenShell.efi"]
 
 GPU_PATH = "PciRoot(0x0)/Pci(0x2,0x0)"
 AUDIO_PATH = "PciRoot(0x0)/Pci(0x1F,0x3)"
 # ISHD._ADR is 0x00120000 on this unit (00:12.0), not 0x17.0.
 ISH_PATH = "PciRoot(0x0)/Pci(0x12,0x0)"
-AUDIO_LAYOUT = 143
-# Fetched by 01-fetch-deps.py from a pinned OcBinaryData commit.
-AUDIO_CHIME = ROOT / "vendor" / "ocbinarydata" / "OCEFIAudio_VoiceOver_Boot.mp3"
+# The 7430's ALC289 layout, verified on the same model with SimpleHDA.
+AUDIO_LAYOUT = 93
+AUDIO_CODEC_ID = 0x10EC0289
 
 STOLEN_MEM_60MB = bytes.fromhex("0000C003")
 

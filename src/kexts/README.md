@@ -1,17 +1,14 @@
 # Kext sources
 
-Two naming rules apply here.
-
-- A source tree that `scripts/03-build-kexts.py` compiles is a lowercase,
-  hyphenated directory without a suffix. Example: `smcdellddv/`.
-- A ready codeless bundle keeps its final bundle name and the `.kext` suffix.
-  Example: `XHCI-unsupported.kext/`.
+Every entry is a lowercase, hyphenated source directory without a suffix.
+`scripts/03-build-kexts.py` produces the `.kext` bundle in `out/kexts/`.
 
 | Entry | Kind | Built by |
 |---|---|---|
-| `smcdellddv/` | source tree | `03-build-kexts.py` |
-| `voodooinjector/` | source tree | `03-build-kexts.py` |
-| `XHCI-unsupported.kext/` | ready bundle | copied into `out/kexts` |
+| `smcdellddv/` | C++ source tree | `03-build-kexts.py` |
+| `voodooinjector/` | plist source tree | `03-build-kexts.py` |
+| `xhci-unsupported/` | plist source tree | `03-build-kexts.py` |
+| `utbdefault/` | plist source tree | `03-build-kexts.py` |
 
 Source trees may contain `build.py`, `Info.plist` and their own C++ sources.
-Ready bundles are copied as-is and contain only `Contents/Info.plist`.
+Plist-only trees contain just `Info.plist`; the build wraps it in the bundle.

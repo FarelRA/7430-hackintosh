@@ -3,9 +3,18 @@ from __future__ import annotations
 
 import plistlib
 
-from .efi_constants import ACPI_ORDER, AUDIO_PATH, ICE_LAKE_CPUID, ISH_PATH, KEXTS, PLUGINS
+from .efi_constants import (
+    ACPI_ORDER,
+    AUDIO_CODEC_ID,
+    AUDIO_LAYOUT,
+    AUDIO_PATH,
+    ICE_LAKE_CPUID,
+    ISH_PATH,
+    KEXTS,
+    PLUGINS,
+)
 from .paths import OUT
-from .verify_usbmap import check_usb_maps
+from .verify_usb import check_usb
 
 EFI = OUT / "EFI"
 CFG = EFI / "EFI" / "OC" / "config.plist"
@@ -110,44 +119,59 @@ def check_config() -> int:
     else:
         print("  ok   lid wake from LID0._PRW (no experimental EC wake)")
 
-    drivers = {entry["Path"] for entry in data["UEFI"].get("Drivers", [])
-               if entry.get("Enabled")}
-    if "AudioDxe.efi" in drivers:
-        print("  ok   AudioDxe.efi enabled (boot chime backend)")
-    else:
-        fail = True
-        print("  FAIL AudioDxe.efi is not enabled")
-
-    audio = data["UEFI"].get("Audio", {})
-    if audio.get("AudioSupport") is True:
-        print("  ok   UEFI audio enabled")
-    else:
-        fail = True
-        print("  FAIL UEFI AudioSupport is false")
-    if audio.get("AudioDevice") == AUDIO_PATH:
-        print("  ok   UEFI audio device is HDEF")
-    else:
-        fail = True
-        print("  FAIL UEFI audio device is", audio.get("AudioDevice"))
-
-    chime = EFI / "EFI" / "OC" / "Resources" / "Audio" / "OCEFIAudio_VoiceOver_Boot.mp3"
-    if chime.is_file() and chime.stat().st_size > 0:
-        print("  ok   boot chime asset present")
-    else:
-        fail = True
-        print("  FAIL boot chime asset missing")
-
     props = data["DeviceProperties"]["Add"]
     if props.get(ISH_PATH, {}).get("compatible") == "pci8086,a182":
         print("  ok   ISH compatible string (pci8086,a182)")
     else:
         fail = True
         print("  FAIL ISH compatible string missing")
-    if props.get(AUDIO_PATH, {}).get("AFGLowPowerState") == b"\x00\x00\x00\x00":
-        print("  ok   audio AFGLowPowerState")
+
+    audio = props.get(AUDIO_PATH, {})
+    expected = AUDIO_LAYOUT.to_bytes(4, "little")
+    if (audio.get("layout-id") == expected
+            and audio.get("apple-layout-id") == expected):
+        print(f"  ok   HDEF reports ALC289 layout {AUDIO_LAYOUT}")
     else:
         fail = True
-        print("  FAIL audio AFGLowPowerState missing")
+        print(f"  FAIL HDEF does not report layout {AUDIO_LAYOUT}")
+    if "alcid=" in boot_args:
+        fail = True
+        print("  FAIL layout is set twice; keep it in DeviceProperties only")
+    else:
+        print("  ok   layout has one source (DeviceProperties)")
+
+    alc_info = kext_dir / "AppleALC.kext" / "Contents" / "Info.plist"
+    if alc_info.is_file():
+        with open(alc_info, "rb") as f:
+            alc_data = plistlib.load(f)
+        entries = [
+            entry
+            for personality in alc_data.get("IOKitPersonalities", {}).values()
+            for entry in personality.get("HDAConfigDefault", [])
+        ]
+        if any(entry.get("CodecID") == AUDIO_CODEC_ID
+               and entry.get("LayoutID") == AUDIO_LAYOUT for entry in entries):
+            print(f"  ok   AppleALC has ALC289 layout {AUDIO_LAYOUT} pin data")
+        else:
+            fail = True
+            print(f"  FAIL AppleALC has no ALC289 layout {AUDIO_LAYOUT} pin data")
+    else:
+        fail = True
+        print("  FAIL AppleALC.kext Info.plist is missing")
+
+    shda = kext_dir / "SimpleHDA.kext" / "Contents" / "MacOS" / "SimpleHDA"
+    if shda.is_file():
+        image = shda.read_bytes()
+        stale = [name for name in (b"layout69.xml.zlib", b"layout143.xml.zlib")
+                 if name in image]
+        if b"layout93.xml.zlib" in image and not stale:
+            print("  ok   SimpleHDA payload carries only ALC289 layout 93")
+        else:
+            fail = True
+            print("  FAIL SimpleHDA payload has the wrong layout resource")
+    else:
+        fail = True
+        print("  FAIL SimpleHDA executable is missing")
 
     if data["Kernel"].get("Emulate", {}).get("Cpuid1Data") == ICE_LAKE_CPUID:
         print("  ok   Ice Lake CPUID spoof for PC10/S0ix")
@@ -168,12 +192,12 @@ def check_config() -> int:
         print("  FAIL IntelBTPatcher hooks the same function as BTLEAdvFixup")
 
     if data["Kernel"]["Quirks"].get("XhciPortLimit") is False:
-        print("  ok   XhciPortLimit is off (map is under 15 ports)")
+        print("  ok   XhciPortLimit is off (hardware ports fit the 15-port limit)")
     else:
         fail = True
-        print("  FAIL XhciPortLimit must be false once a USB map is used")
+        print("  FAIL XhciPortLimit must be false for the no-map stack")
 
-    for passed, message in check_usb_maps(kext_dir):
+    for passed, message in check_usb(kext_dir):
         if passed:
             print(f"  ok   {message}")
         else:

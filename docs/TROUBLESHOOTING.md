@@ -61,8 +61,8 @@ on purpose.
 
 ### `error: missing required kexts: ...`
 
-`04-make-efi.py` did not find a kext in `out/kexts/` or `src/kexts/` and
-stops. Fix `03-build-kexts.py` and rebuild. On
+`04-make-efi.py` did not find a kext in `out/kexts/` and stops. Fix
+`03-build-kexts.py` and rebuild. On
 Linux this is expected for the kexts that only compile on macOS.
 
 ## Boot and ACPI
@@ -193,6 +193,18 @@ macOS 26 has no `AppleHDA.kext`; `SimpleHDA.kext` must load **after**
 AppleALC (`Lilu → AppleALC → SimpleHDA`). Check
 `Kernel > Quirks > DisableLinkeditJettison = true`.
 
+The build seeds AppleALC's ALC289 layout 93 and `PathMapID 289` into
+SimpleHDA's payload. Confirm HDEF reports 93:
+
+```sh
+ioreg -rc AppleHDADriver | grep IOAudioDeviceModelID
+system_profiler SPAudioDataType
+```
+
+If the model is `AppleHDA:7`, the `apple-layout-id` property is missing.
+If it is `AppleHDA:93` but there is no engine, the seeded layout did not
+reach the payload; rebuild `SimpleHDA` and check the build log.
+
 ### Alternate audio driver (VoodooHDA)
 
 Disable `AppleALC.kext` and `SimpleHDA.kext`, install VoodooHDA 3.6.x in
@@ -205,11 +217,7 @@ updates as cleanly as AppleALC.
 ### Wi-Fi does not scan after boot
 
 Upstream ForbiddenItlwm issue #20: `SSM_EVENT_FW_LOADED` was missed. Toggle
-Wi-Fi once, or install `tools/wifi-boot/`:
-
-```sh
-sudo sh tools/wifi-boot/install.sh
-```
+Wi-Fi off and on once; scanning returns without a reboot.
 
 ### AirDrop fails after a macOS update
 
@@ -219,9 +227,9 @@ the same function; Lilu panics).
 
 ### Bluetooth powers down
 
-Port 10 must be `UsbConnector = 255` in `src/usb/ports.json`; otherwise
-macOS treats the AX211 radio as removable. Rebuild `UTBMap.kext` with
-`python3 scripts/04-make-efi.py`.
+The no-map stack uses the hardware port descriptors. Confirm `UTBDefault` is
+loaded and the AX211 is present on `HS10`; if the radio still powers down,
+check the controller and the port type before adding a custom map.
 
 ### Download is much slower than upload
 
@@ -235,8 +243,7 @@ accept the download hit.
 
 ### Wi-Fi reconnect is slow after sleep
 
-40-60 s is a known upstream behaviour. The watchdog only covers the boot
-stall, not this.
+40-60 s is a known upstream behaviour, separate from the boot stall.
 
 ## Sleep and power
 
@@ -288,33 +295,32 @@ ESP mount and the accelerator kexts from loading.
 
 ### A connector is dead
 
-`8086:51ed` needs `XHCI-unsupported.kext`; without it macOS never binds
-`AppleUSBXHCI` to the PCH. If only one port is wrong, the port number is
-wrong: re-run `./tools/probe-usb.py` with a stick in that port, fix
-`src/usb/ports.json`, rebuild and re-verify.
+`8086:51ed` needs `XHCI-unsupported.kext` with `AppleUSBXHCISPT`; without it
+macOS may not start the PCH controller. Confirm the stack is
+`XHCI-unsupported` + `USBToolBox` + `UTBDefault`, with no custom map.
 
 ### USB-A is not port 3
 
-The published 7430 EFI had a mouse enumerate on port 3; confirm it on your
-unit. The port that flips to `CCS` in `tools/probe-usb.py` is the answer.
+The published 7430 EFI had a mouse enumerate on `HS03`. Confirm it on your
+unit with `ioreg -rc AppleUSBHostPort` and `system_profiler SPUSBDataType`;
+compare with Linux on the same machine. There is no map to edit.
 
 ### A USB mass-storage device is not detected
 
-1. Boot macOS normally, not with `-x`: Safe Mode skips USBToolBox/UTBMap, so
-   the external ports never appear.
+1. Boot macOS normally, not with `-x`: Safe Mode skips `USBToolBox` and
+   `UTBDefault`, so the external ports never appear.
 2. Plug the device in and check `ioreg -p IOUSB -l -w 0` and
    `system_profiler SPUSBDataType`. If the device is listed there but Finder
    shows nothing, the file system is the problem: macOS mounts APFS, HFS+,
    exFAT and FAT, reads NTFS, and does not mount ext4 or btrfs.
 3. If it is not listed, check that the controller bound:
    `ioreg -rc AppleUSBXHCISPT` must show `8086:51ed`.
-4. Compare with Linux on the same unit (`./tools/probe-usb.py`). If Linux sees
-   it on port 3 (`HS03`) and macOS does not, capture
-   `log stream --predicate 'subsystem == "com.apple.iokit.IOUSBHostFamily"'`
-   while plugging it, then re-check `src/usb/ports.json`.
-5. `AE_NOT_FOUND` for `\_SB.PC00.XHCI.RHUB.HS01` is expected: USBToolBox
-   removes the firmware RHUB on purpose and its own map is authoritative. It
-   is not a port failure.
+4. Compare with Linux on the same unit. If Linux sees it and macOS does not,
+   capture `log stream --predicate 'subsystem == "com.apple.iokit.IOUSBHostFamily"'`
+   while plugging it.
+5. `AE_NOT_FOUND` for `\_SB.PC00.XHCI.RHUB.HS01` is expected: `USBToolBox`
+   removes the firmware RHUB on purpose and `UTBDefault` lets macOS enumerate
+   the hardware ports. It is not a port failure.
 
 ## Storage
 

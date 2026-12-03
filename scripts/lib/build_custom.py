@@ -19,6 +19,26 @@ from .build_common import (
 from .paths import OUT, SRC
 
 
+def build_codeless(source: str, bundle: str) -> None:
+    """Build a plist-only kext from its source tree."""
+    print(f"=== {bundle} ===")
+    info = SRC / "kexts" / source / "Info.plist"
+    if not info.is_file():
+        die(f"missing {info}")
+    dest = KEXTS_OUT / f"{bundle}.kext"
+    shutil.rmtree(dest, ignore_errors=True)
+    (dest / "Contents").mkdir(parents=True)
+    shutil.copy2(info, dest / "Contents" / "Info.plist")
+
+
+def build_xhci_unsupported() -> None:
+    build_codeless("xhci-unsupported", "XHCI-unsupported")
+
+
+def build_utbdefault() -> None:
+    build_codeless("utbdefault", "UTBDefault")
+
+
 def build_smcdellddv() -> None:
     print("=== SMCDellDDV ===")
     deps = OUT / "ddv-deps"

@@ -10,12 +10,9 @@ from .paths import ROOT
 
 
 def find_kext(bundle: str) -> Path | None:
-    # Only source-built kexts and the static codeless ones in src/kexts/.
-    # Every kext comes from 03-build-kexts.py.
-    for candidate in (ROOT / "out" / "kexts" / bundle, ROOT / "src" / "kexts" / bundle):
-        if candidate.is_dir():
-            return candidate
-    return None
+    # 03-build-kexts.py produces every kext, including the plist-only ones.
+    candidate = ROOT / "out" / "kexts" / bundle
+    return candidate if candidate.is_dir() else None
 
 
 def kext_exec(bundle_path: Path) -> str:

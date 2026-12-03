@@ -14,14 +14,13 @@ unit.
 | Graphics / Metal | Iris Xe accelerated, Metal supported | **Recovery only**. The display works, but acceleration is absent |
 | Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | **Display pass**; brightness not tested |
 | Audio | speakers, headphone jack, internal/headset mic | Not tested |
-| Boot chime | audible chime on a cold boot, before the picker times out | AudioDxe + `Resources/Audio` enabled; needs hardware test |
 | Trackpad | ALPS pointer, tap, gestures | **Pass** in Recovery |
 | Touchscreen / pen | Wacom touch point, hover + pressure if pen | **Pass** in Recovery |
 | Keyboard | all keys, Fn brightness/volume, warm-restart fix | Needs the shipped `VoodooPS2Keyboard` plugin; verify on your unit |
 | Wi-Fi / AirDrop | AX211 Wi-Fi 6, AWDL, AirDrop/Handoff | **Wi-Fi pass in Recovery**; AWDL not tested |
 | Bluetooth | AX211 pairs mouse/keyboard/TWS | Not tested |
 | Sleep / S0ix | PC10 > 90 %, wake by power button/lid | **Enabled**; stress-test on your unit |
-| USB | 13 PCH + 3 TXHC ports, USB-A on 3/13 | USB-A USB2 lane confirmed with a hub; re-check the map on your unit |
+| USB | PCH + TXHC ports, USB-A on `HS03`/`SS01` | `USBToolBox` + `UTBDefault`; verify on your unit |
 | Battery / fan / temps | battery %, `SMCDellDDV` fan RPM/temps | Not tested |
 | NVMe / camera | NVMe I/O, UVC camera | Not tested |
 | Fingerprint | BCM58200 | Unsupported (Linux only) |
@@ -100,7 +99,7 @@ sudo log show --last boot | grep -iE 'AppleALC|SimpleHDA'
 | Headphone jack | auto-switch, no hiss |
 | Internal mic | input level moves in Sound settings |
 | Headset mic | combo jack mic works |
-| Layout | `alcid=143` |
+| Layout | `layout-id` and `apple-layout-id` 93 in `DeviceProperties` |
 
 ## Wireless
 
@@ -160,14 +159,14 @@ experimental table, and `-s0ixecwake` the heavier mode.
 | Check | Expected |
 |---|---|
 | PCH controller | `ioreg -rc AppleUSBXHCISPT` shows `8086:51ed` |
-| Port map | `ioreg -rc AppleUSBHostPort` → 13 PCH ports + 3 `TXHC` |
-| USB-A | USB 2 device on port 3 (`HS03`, confirmed with a hub); USB 3 device on port 13 (`SS01`) |
-| USB-C | data on both ports (`TXHC` personality); unproven on Tahoe |
-| Bluetooth | port 10 is `UsbConnector = 255` (internal) |
-| Camera | UVC works in Photo Booth (port 6) |
+| Ports | `ioreg -rc AppleUSBHostPort` lists the PCH and `TXHC` controllers |
+| USB-A | USB 2 device on `HS03`; USB 3 device on `SS01` |
+| USB-C | data on both ports (`TXHC`); unproven on Tahoe |
+| Bluetooth | AX211 on `HS10`; the no-map stack uses the hardware port descriptors |
+| Camera | UVC works in Photo Booth (`HS06`) |
 | NVMe | `diskutil list`, TRIM, no I/O errors |
-| Fingerprint | **not supported** (BCM58200 is Linux-only), port 8 is internal |
+| Fingerprint | **not supported** (BCM58200 is Linux-only, `HS08`) |
 
-If USB-A dies after a change, the port number is wrong: re-run
-`./tools/probe-usb.py` on Linux with a stick plugged in and fix
-`src/usb/ports.json`.
+If USB-A dies after a change, confirm the controller bound with
+`ioreg -rc AppleUSBXHCISPT`; do not add a custom map unless the no-map stack
+cannot see the device.

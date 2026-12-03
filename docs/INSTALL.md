@@ -25,8 +25,7 @@ macOS-only. CI does the same steps on `macos-26-intel`.
 This clones every source tree into `vendor/`, moves each one to the tip of its
 default branch, initializes the VoodooI2C submodules, links `MacKernelSDK`
 into each consumer, downloads the pinned release binaries into
-`vendor/releases/` (hashes in `deps/releases.lock.json`), fetches the pinned
-boot-chime asset into `vendor/ocbinarydata/`, and rewrites
+`vendor/releases/` (hashes in `deps/releases.lock.json`), and rewrites
 `deps/sources.lock`.
 
 Use the locked commits instead (what CI does):
@@ -36,7 +35,7 @@ Use the locked commits instead (what CI does):
 ```
 
 `--only NAME` limits source work to one repository, and `--force`
-re-downloads the release binaries and the boot-chime asset.
+re-downloads the release binaries.
 
 ## 2. Compile the ACPI pack
 
@@ -68,7 +67,7 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `BlueToolFixup.kext` | acidanthera/BrcmPatchRAM | |
 | `VoodooPS2Controller.kext` | acidanthera/VoodooPS2 + `src/patches/voodoops2/input/ps2-shutdown-state-fix.patch` | keyboard survives a warm restart |
 | `VoodooInput.kext` | acidanthera/VoodooInput | one standalone copy, loaded before VoodooI2C/VoodooPS2 |
-| `AppleALC.kext` | acidanthera/AppleALC + `src/audio/layout143.xml` | the ALC289 layout |
+| `AppleALC.kext` | acidanthera/AppleALC | ALC289 pin data for layout 93 |
 | `VoodooI2C.kext` + `VoodooI2CHID.kext` | VoodooI2C/VoodooI2C | VoodooGPIO TigerLake-LP `start()` fix applied here |
 | `VoodooInjector.kext` | Qonfused/VoodooInjector + `src/kexts/voodooinjector/Info.plist` | ALPS + Wacom personalities |
 | `IntelBluetoothFirmware.kext` | OpenIntelWireless | AX211 firmware |
@@ -80,11 +79,11 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `WhateverXe.kext` | b00t0x/WhateverXe + the feature series in `src/patches/whateverxe/` | makes `-wex-s0-csb-resync`, the eDP link handling and the Tiger Lake GPU-reset recovery real |
 | `S0ixStandby.kext` | labrouss/S0ixStandby | Deep Idle sleep |
 | `DeepIdleInputWake.kext` | labrouss/S0ixStandby | keyboard and trackpad wake from Deep Idle |
-| `USBToolBox.kext` | USBToolBox/kext | + generated `UTBMap` |
+| `USBToolBox.kext` | USBToolBox/kext | + built `UTBDefault` |
 | `xe-toque.app` | JulioNectar/XPS13Plus | touchscreen gestures (userspace) |
 
-`04-make-efi.py` only looks in `out/kexts/`
-and `src/kexts/`; if a kext is missing, the build failed. Only OpenCore and
+`04-make-efi.py` only looks in `out/kexts/`;
+if a kext is missing, the build failed. Only OpenCore and
 the WhateverXe-Graphics package are release binaries.
 
 ## 4. Generate SMBIOS and assemble the EFI
@@ -110,9 +109,9 @@ Check the serial at [checkcoverage.apple.com](https://checkcoverage.apple.com).
 A generated serial must come back **invalid**; if it belongs to a real Mac,
 generate another one. Never commit or upload a `config.plist` containing it.
 
-`04-make-efi.py` also accepts `--smbios-file PATH` or the `SMBIOS_*` environment
-variables, `--out DIR` and `--no-utbmap` (debugging only; reuse the existing
-map). Output is `out/EFI/` (the ESP root) plus `out/EFI.sha256`.
+`04-make-efi.py` also accepts `--smbios-file PATH`, the `SMBIOS_*` environment
+variables and `--out DIR`. Output is `out/EFI/` (the ESP root) plus
+`out/EFI.sha256`.
 
 ```sh
 ./scripts/05-verify.py
@@ -180,51 +179,34 @@ left enabled.
 ### Audio
 
 macOS 26 dropped `AppleHDA.kext`; `SimpleHDA.kext` restores the native stack
-so AppleALC can drive layout `143`. Load order is `Lilu → AppleALC →
-SimpleHDA`, and `Kernel > Quirks > DisableLinkeditJettison` must be `true`
-(it already is).
+and AppleALC supplies the ALC289 pin data for layout `93`. The build replaces
+SimpleHDA's stock layout 93 with AppleALC's ALC289 layout and merges
+`PathMapID 289` into the payload's `Platforms.xml`. Load order is
+`Lilu → AppleALC → SimpleHDA`, and `Kernel > Quirks >
+DisableLinkeditJettison` must be `true` (it already is).
+
+HDEF carries `layout-id` and `apple-layout-id` 93 in `DeviceProperties`.
+Do not repeat the layout with `alcid` in `boot-args`.
 
 VoodooHDA 3.6.x in `/Library/Extensions` is the alternate driver: disable
 `AppleALC.kext` and `SimpleHDA.kext`, install VoodooHDA, run
 `sudo kmutil install --update-all`, approve it in Privacy & Security, reboot.
 
-### Boot chime
-
-The chime is UEFI, not macOS: it plays before the kernel starts and does not
-involve AppleALC. `04-make-efi.py` copies `AudioDxe.efi` into
-`EFI/OC/Drivers`, sets `UEFI > Audio > AudioSupport = true`, and installs
-`EFI/OC/Resources/Audio/OCEFIAudio_VoiceOver_Boot.mp3`. The chime is
-downloaded by `01-fetch-deps.py` from a pinned OcBinaryData commit; it is not
-stored in this repo.
-
-`AudioDevice` is `PciRoot(0x0)/Pci(0x1F,0x3)` (HDEF) and `PlayChime = Auto`
-follows `SystemAudioVolume` / `StartupMute` in NVRAM. If the chime is silent,
-raise `SetupDelay` (200-500 ms) or try `AudioOutMask` 2, 4 or 8 for the other
-codec outputs. `05-verify.py` checks the driver, the switch and the asset.
-
-### Wi-Fi watchdog
-
-`ForbiddenItlwm` can miss `SSM_EVENT_FW_LOADED` at boot (upstream #20). Install
-the one-shot watchdog that waits 240 s and toggles `en0` at most twice:
-
-```sh
-sudo sh tools/wifi-boot/install.sh     # remove: sudo sh tools/wifi-boot/uninstall.sh
-```
-
 ### USB check
 
-`UTBMap.kext` is generated from `src/usb/ports.json`. The USB-A connector is
-confirmed as PCH root port **3** (`HS03`, USB 2 lane) with SuperSpeed on
-`SS01` (port 13). Re-check on your unit:
+The USB stack is `XHCI-unsupported` (`AppleUSBXHCISPT`) + `USBToolBox` +
+`UTBDefault`, with no custom port map. The USB-A connector is PCH root port
+**3** (`HS03`, USB 2 lane) with SuperSpeed on `SS01` (port 13). Check the
+controller and the ports:
 
 ```sh
-./tools/probe-usb.py
-# plug a USB device into USB-A, then
-./tools/probe-usb.py
+ioreg -rc AppleUSBXHCISPT
+ioreg -rc AppleUSBHostPort
+system_profiler SPUSBDataType
 ```
 
-The port that turns `CCS` is the one to use. If it differs, edit
-`src/usb/ports.json`, run `python3 scripts/04-make-efi.py`, and re-run verify.
+If a port differs, compare with Linux on the same unit; do not add a map
+unless the no-map stack cannot see the device.
 
 ### Sleep
 

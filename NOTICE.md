@@ -13,7 +13,6 @@ license and copyright.
 | EFI scaffold / SSDT templates | [Aniket601/Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe) | BSD-3-Clause |
 | Audio | [acidanthera/AppleALC](https://github.com/acidanthera/AppleALC) | BSD-3-Clause |
 | Audio restore (Tahoe) | [laobamac/SimpleHDA](https://github.com/laobamac/SimpleHDA) | see upstream |
-| Boot chime asset | [acidanthera/OcBinaryData](https://github.com/acidanthera/OcBinaryData) | see upstream |
 | I2C core | [VoodooI2C/VoodooI2C](https://github.com/VoodooI2C/VoodooI2C) | GPL-2.0 |
 | I2C HID | [VoodooI2C/VoodooI2CHID](https://github.com/VoodooI2C/VoodooI2CHID) | GPL-2.0 |
 | Touch input core | [acidanthera/VoodooInput](https://github.com/acidanthera/VoodooInput) | GPL-2.0 |
@@ -25,7 +24,7 @@ license and copyright.
 | VirtualSMC | [acidanthera/VirtualSMC](https://github.com/acidanthera/VirtualSMC) | BSD-3-Clause |
 | P/E scheduler | [rodgod-rr/IntelHybridCores](https://github.com/rodgod-rr/IntelHybridCores) | MIT |
 | Battery EC | [averycblack/ECEnabler](https://github.com/averycblack/ECEnabler) | see upstream |
-| USB mapping | [USBToolBox](https://github.com/USBToolBox/kext) | see upstream |
+| USB | [USBToolBox](https://github.com/USBToolBox/kext) kext + `UTBDefault` injector | see upstream |
 | ACPI samples | [acidanthera/OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) | BSD-3-Clause |
 
 ## Notes
@@ -38,11 +37,9 @@ license and copyright.
 - `SSDT-AWAC.dsl` is derived from OpenCorePkg's `SSDT-AWAC-DISABLE.dsl`.
 - `SSDT-PNLF.dsl`, `SSDT-EC-USBX.dsl` are derived from Aniket601's
   BSD-3-Clause templates.
-- `SSDT-7430-I2C.dsl`, `SSDT-GPI0.dsl`, `SSDT-XOSI.dsl`, the scripts, and the
-  custom ALC289 layout are original work in this repo (MIT).
-- `EFI/OC/Resources/Audio/OCEFIAudio_VoiceOver_Boot.mp3` is fetched at build
-  time from a pinned [OcBinaryData](https://github.com/acidanthera/OcBinaryData)
-  commit and is not stored in this repo.
+- `SSDT-7430-I2C.dsl`, `SSDT-GPI0.dsl`, `SSDT-XOSI.dsl`, the scripts, and
+  the SimpleHDA layout seed are original work in this repo (MIT). The seeded
+  ALC289 layout 93 and `Platforms93` data come from AppleALC (BSD-3-Clause).
 - `src/patches/whateverxe/power/01-deep-idle-csb-retention.patch` carries Brandon
   Edley's (brandonedley) `-wex-s0-csb-resync` work (WEX #203, commit a854010),
   applied to WhateverXe 0.8.7 (BSD-3-Clause).
@@ -63,11 +60,11 @@ license and copyright.
   from [iqsanfm/Dell-Latitude-7430-Hackintosh](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh);
   that repo carries no license file, so treat it as "all rights reserved by
   its author" and keep the attribution.
-- `src/kexts/XHCI-unsupported.kext` is our own codeless injector. Its
+- `src/kexts/xhci-unsupported/` is our own codeless injector. Its
   `AppleUSBXHCISPT` personality follows the naming and probe settings
   popularised by RehabMan's GPL-2.0 `XHCI-unsupported` kext, but only the
-  Alder Lake-P 600-series IDs are included. `src/usb/ports.json` was derived from
-  this machine's own ACPI namespace and port registers.
+  Alder Lake-P 600-series IDs are included. `src/kexts/utbdefault/` is
+  the codeless USBToolBox default injector.
 - The NootedGreen-derived parts of the JulioNectar repo are under the
   "Thou Shalt Not Profit License 1.0" (non-commercial). This project only
   borrows the userspace `xe-toque` tool and does not redistribute NootedGreen.

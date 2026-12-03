@@ -7,7 +7,6 @@ LAYOUT = (
     "EFI/BOOT/BOOTx64.efi",
     "EFI/OC/OpenCore.efi",
     "EFI/OC/Drivers/OpenRuntime.efi",
-    "EFI/OC/Drivers/AudioDxe.efi",
 )
 
 

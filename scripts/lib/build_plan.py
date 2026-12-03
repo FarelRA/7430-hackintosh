@@ -18,8 +18,10 @@ from .build_custom import (
     build_deepidleinputwake,
     build_s0ixstandby,
     build_smcdellddv,
+    build_utbdefault,
     build_whateverxe,
     build_xe_toque,
+    build_xhci_unsupported,
 )
 from .build_extra import build_btleadv, build_forbiddenitlwm, build_intelhybrid
 from .build_vendor import (
@@ -60,6 +62,8 @@ STEPS = [
     ("ECEnabler", build_ecenabler),
     ("BlueToolFixup", build_bluetoolfixup),
     ("USBToolBox", build_usbtoolbox),
+    ("XHCI-unsupported", build_xhci_unsupported),
+    ("UTBDefault", build_utbdefault),
     ("VoodooPS2Controller", build_voodoops2),
     ("VoodooInput", build_voodooinput),
     ("AppleALC", build_applealc),
@@ -129,7 +133,7 @@ def main(description: str) -> int:
         if name in {"Lilu"}:
             function(args.jobs)
         elif name in {"ForbiddenItlwm", "BTLEAdvFixup", "SMCDellDDV", "AMFIAnchor",
-                      "WhateverXe", "xe-toque"}:
+                      "WhateverXe", "xe-toque", "XHCI-unsupported", "UTBDefault"}:
             function()
         else:
             function(args.jobs)

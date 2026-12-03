@@ -8,11 +8,9 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import usbmap
 from .efi_config import apply_config, read_smbios_file, sha256
 from .efi_constants import (
     ACPI_ORDER,
-    AUDIO_CHIME,
     DEFAULT_OUT,
     DEFAULT_SMBIOS,
     DRIVERS,
@@ -33,8 +31,6 @@ def main(description: str) -> int:
     ap.add_argument("--smbios-file",
                     help="KEY=VALUE file (default: local/smbios.env if present)")
     ap.add_argument("--out", default=str(DEFAULT_OUT), help="EFI output root")
-    ap.add_argument("--no-utbmap", action="store_true",
-                    help="use the existing UTBMap.kext instead of regenerating it")
     args = ap.parse_args()
 
     smbios_path: Path | None = None
@@ -82,18 +78,11 @@ def main(description: str) -> int:
     efi = build_root / "EFI"
 
     try:
-        if not args.no_utbmap:
-            print("[04] UTBMap")
-            try:
-                spec = usbmap.load_spec(usbmap.SPEC)
-                usbmap.build(spec, ROOT / "out" / "kexts" / "UTBMap.kext" / "Contents")
-            except (OSError, ValueError) as exc:
-                print(f"error: UTBMap build failed: {exc}", file=sys.stderr)
-                return 1
-
         print("[04] OpenCore base")
         shutil.copytree(oc_base / "BOOT", efi / "BOOT")
         shutil.copytree(oc_base / "OC", efi / "OC")
+        # The built-in picker uses no theme, image or audio resources.
+        shutil.rmtree(efi / "OC" / "Resources", ignore_errors=True)
         for sub in ("ACPI", "Kexts"):
             target = efi / "OC" / sub
             shutil.rmtree(target, ignore_errors=True)
@@ -116,15 +105,6 @@ def main(description: str) -> int:
             src = oc_base / "OC" / "Tools" / tool
             if src.is_file():
                 shutil.copy2(src, tools / tool)
-
-        print("[04] boot chime")
-        if not AUDIO_CHIME.is_file():
-            print(f"error: boot chime missing: {AUDIO_CHIME}\n"
-                  "       run ./scripts/01-fetch-deps.py", file=sys.stderr)
-            return 1
-        audio_dir = efi / "OC" / "Resources" / "Audio"
-        audio_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(AUDIO_CHIME, audio_dir / AUDIO_CHIME.name)
 
         print("[04] ACPI")
         acpi_out = efi / "OC" / "ACPI"

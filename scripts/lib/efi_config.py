@@ -10,7 +10,6 @@ from .efi_constants import (
     AUDIO_LAYOUT,
     AUDIO_PATH,
     CPUID_MASK,
-    DRIVER_COMMENTS,
     DRIVERS,
     GPU_PATH,
     ICE_LAKE_CPUID,
@@ -81,36 +80,27 @@ def apply_config(
     cfg["Kernel"]["Quirks"]["DisableLinkeditJettison"] = True
     cfg["Kernel"]["Quirks"]["ProvideCurrentCpuInfo"] = True
 
-    # The OpenCore release does not ship OpenCanopy themes (they live in
-    # OcBinaryData), so use the built-in text picker.
+    # The built-in text picker needs no theme assets or extra driver.
     cfg["Misc"]["Boot"]["PickerMode"] = "Builtin"
     cfg["Misc"]["Boot"]["PickerVariant"] = "Auto"
 
-    # UEFI audio: AudioDxe plays the boot chime before macOS starts. The
-    # AudioDevice path is HDEF (00:1f.3), the same codec AppleALC drives.
     existing_drivers = {entry["Path"]: entry
                         for entry in cfg["UEFI"].get("Drivers", [])}
     driver_entries = []
     for name in DRIVERS:
         entry = existing_drivers.get(name, {})
         entry.setdefault("Arguments", "")
-        entry.setdefault("Comment", DRIVER_COMMENTS.get(name, ""))
+        entry.setdefault("Comment", "")
         entry.setdefault("HideVerbose", False)
         entry.setdefault("LoadEarly", False)
         entry["Path"] = name
         entry["Enabled"] = True
         driver_entries.append(entry)
     cfg["UEFI"]["Drivers"] = driver_entries
-    audio = cfg["UEFI"]["Audio"]
-    audio["AudioSupport"] = True
-    audio["AudioDevice"] = AUDIO_PATH
-    audio["AudioCodec"] = 0
-    audio["AudioOutMask"] = -1
-    audio["DisconnectHda"] = True
-    audio["PlayChime"] = "Auto"
-    audio["SetupDelay"] = 500
 
     # iGPU + audio. No device-id / ig-platform-id spoof: WEX picks 46A8.
+    # AppleALC reads layout-id and Lilu reports apple-layout-id to AppleHDA;
+    # both must agree. The layout is set here, not repeated in boot-args.
     cfg["DeviceProperties"]["Add"] = {
         GPU_PATH: {
             "AAPL,slot-name": "built-in",
@@ -121,7 +111,7 @@ def apply_config(
             "model": "Intel Iris Xe Graphics",
         },
         AUDIO_PATH: {
-            "AFGLowPowerState": b"\x00\x00\x00\x00",
+            "apple-layout-id": AUDIO_LAYOUT.to_bytes(4, "little"),
             "hda-gfx": "onboard-1",
             "layout-id": AUDIO_LAYOUT.to_bytes(4, "little"),
         },
@@ -145,8 +135,7 @@ def apply_config(
         "-s0ixpwrbtnwake -s0ixrefclk -s0ixd3 "
         "-itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff "
         "-btleadvnodupfilter -itlwmwpa3 "
-        "-btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2 "
-        f"alcid={AUDIO_LAYOUT}"
+        "-btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2"
     )
     nvram["csr-active-config"] = (0x803).to_bytes(4, "little")
 

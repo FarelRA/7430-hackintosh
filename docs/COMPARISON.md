@@ -16,17 +16,17 @@ differs from them.
   [known issues](https://github.com/iqsanfm/Dell-Latitude-7430-Hackintosh/blob/main/docs/MASALAH.md).
 - **Reference B:** [NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI](https://github.com/NebbaGiveUp/Dell-Latitude-7430-Hackintosh-OC-EFI)
   runs an i7-1270P, `46A6`, Tahoe 26.7.3. Different GPU, audio codec and touchpad;
-  used for its `UTBMap.kext` and AppleALC path.
+  used for its USB and AppleALC paths.
 
 ## Final rulings
 
 | Area | Ruling | Source |
 |---|---|---|
 | ACPI | ours | own SSDTs; their `MaLd0n.aml` is a whole-DSDT replacement |
-| Audio | ours | AppleALC layout 143 + SimpleHDA |
+| Audio | ours | AppleALC layout 93 + SimpleHDA (seeded) |
 | Wi-Fi driver + flags | ours | ForbiddenItlwm beta.1; throughput first, AirDrop shares the router channel |
-| USB | ours | generated `UTBMap`; USB-A confirmed on `HS03`/`SS01` |
-| xHCI binding | ours | one `51ed` personality |
+| USB | ours | `XHCI-unsupported` (`AppleUSBXHCISPT`) + `USBToolBox` + `UTBDefault`; no custom map |
+| xHCI binding | ours | focused `AppleUSBXHCISPT` 600-series personality |
 | P/E scheduling | **theirs** | IntelHybridCores + `hcpower=4,2` |
 | Fan / temperature | **theirs** | `SMCDellDDV` |
 | Touchpad / touchscreen | ours | ALPS + Wacom |
@@ -36,9 +36,8 @@ differs from them.
 | Experimental flags | **ours** | all non-test S0ix/AirDrop experimental flags plus WPA3 on |
 | Shared-ESP safety | **theirs** | `fsck_msdos -n` + backup guidance |
 | Lid wake | ours | `LID0._PRW`; no `-s0ixecwake` |
-| Wi-Fi boot stall | **theirs** | the `tools/wifi-boot` watchdog |
 | SMBIOS | ours | `00-personalize.py` outside the repo |
-| DeviceProperties | merged | ours + their ISH + audio low-power |
+| DeviceProperties | merged | ours + their ISH |
 | Build | ours | source build in CI, no prebuilt kexts |
 | BIOS | copied | `docs/BIOS.md` |
 
@@ -55,8 +54,8 @@ AirDrop, Handoff, Universal Clipboard and push working.
   needs `-btleadv -itlawdlnocoexmulti itlwm_he=1`, plus the non-test
   experimental features this build turns on:
   `-itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff -btleadvnodupfilter`.
-- The `SSM_EVENT_FW_LOADED` race (#20) is not fixed in beta.1, so
-  `tools/wifi-boot/` installs a one-shot LaunchDaemon that toggles `en0`.
+- The `SSM_EVENT_FW_LOADED` race (#20) is not fixed in beta.1; toggle Wi-Fi
+  once after a boot that misses it.
 
 ### Input: VoodooGPIO TigerLake-LP start() fix
 VoodooGPIO's TigerLake-LP driver calls `VoodooGPIO::start()` instead of
@@ -109,10 +108,10 @@ Stock `SMCDellSensors` exposes no fan RPM on this generation. Reference A's
 workloop. Source vendored in `src/kexts/smcdellddv/` and built in CI.
 
 ### DeviceProperties (merged)
-Reference A's `compatible = pci8086,a182` (ISH) and audio
-`AFGLowPowerState = 00000000` are adopted. Reference A targets
-`Pci(0x17,0x0)`; the 7430's `ISHD._ADR` is `0x00120000`, so the property is
-bound at `Pci(0x12,0x0)` instead. The audio property is unchanged.
+Reference A's `compatible = pci8086,a182` (ISH) is adopted. Reference A
+targets `Pci(0x17,0x0)`; the 7430's `ISHD._ADR` is `0x00120000`, so the
+property is bound at `Pci(0x12,0x0)` instead. The audio layout is set to 93
+in `DeviceProperties`; there is no `AFGLowPowerState` override.
 
 ## Kept (deliberately different)
 
@@ -127,12 +126,14 @@ Reference A replaces the DSDT with Olarila's `MaLd0n.aml` and adds
 - `OSID` needs no rename: it calls `_OSI`, which this build's `_OSI→XOSI` rename
   already routes to `SSDT-XOSI`, so it returns `0x80`.
 - `SSDT-USB-Reset` is redundant: `USBToolBox` removes the ACPI port
-  definitions and the generated `UTBMap` carries the map.
+  definitions and `UTBDefault` lets macOS enumerate the hardware ports.
 
 ### Audio
 Reference A runs VoodooHDA in `/Library/Extensions`. We keep AppleALC layout
-`143` (the 7430's ALC289 `1028:0B0C` graph) + SimpleHDA in the EFI: native, survives
-updates, no SIP relaxation. VoodooHDA stays documented as the alternate driver.
+`93` (the 7430's ALC289 `1028:0B0C` layout, verified on this model in
+SimpleHDA issue #6) + SimpleHDA in the EFI: native, survives updates, no SIP
+relaxation. The build seeds AppleALC's layout 93 and `Platforms93` into
+SimpleHDA's payload. VoodooHDA stays documented as the alternate driver.
 
 ### Input
 Reference A has a Synaptics touchpad and uses VoodooRMI. The Latitude 7430
@@ -158,7 +159,7 @@ Dropped.
 | Item | Why |
 |---|---|
 | Olarila `MaLd0n.aml` | full DSDT replacement, tied to one BIOS |
-| `SSDT-USB-Reset`, `SSDT-XPS-I2C` | covered by this repo's ACPI + `UTBMap` |
+| `SSDT-USB-Reset`, `SSDT-XPS-I2C` | covered by this repo's ACPI + `UTBDefault` |
 | VoodooHDA | alternate only; not in the EFI |
 | VoodooRMI + dwt patch | Synaptics-only |
 | VoodooInput jumpfix | root cause fixed in SMCDellDDV |
@@ -198,5 +199,5 @@ The rulings cover all seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`,
 | Wi-Fi flag list | Upstream still lists the full 18-flag set; from 0.7.0-alpha.2 it is the default, so only `-itlawdlnocoexmulti`/`itlwm_he=1`/`-btleadv` change anything. Old flags are read but harmless. |
 | `-wex-edp-keep` | Upstream's black-screen advice named the Tiger Lake-only `-wex-tgl-edp-keep`, which does not apply here. This build adds a Display13 `-wex-edp-keep` as the firmware-trained mode; the default is the eDP 1.4 optional-rate path. |
 | ACPI | `MaLd0n.aml`, `SSDT-XPS-I2C`, `SSDT-USB-Reset` still not used; this repo's renames do the same job without a whole-DSDT replacement. |
-| Audio / input / USB | AppleALC + SimpleHDA, VoodooI2CHID (ALPS, not Synaptics), generated `UTBMap` stay ours. |
+| Audio / input / USB | AppleALC layout 93 + SimpleHDA, VoodooI2CHID (ALPS, not Synaptics), and the no-map `USBToolBox` + `UTBDefault` stack stay ours. |
 | Verbose | `-v keepsyms=1 debug=0x100` removed from the shipped `boot-args`; documented as a one-boot diagnostic. |

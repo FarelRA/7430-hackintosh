@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 
 from .cli import die, run
-from .deps_blobs import fetch_blobs, fetch_releases
+from .deps_blobs import fetch_releases
 from .deps_sources import (
     DEPS,
     LINK_SDK,
@@ -54,8 +54,6 @@ def main(description: str) -> int:
 
     if not args.only:
         if fetch_releases(args.force) != 0:
-            return 1
-        if fetch_blobs(args.force) != 0:
             return 1
 
     write_lock(pins)
