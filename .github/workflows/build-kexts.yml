@@ -103,10 +103,22 @@ jobs:
       - name: Fetch pinned sources and releases
         run: ./scripts/00-fetch-deps.py --pinned
 
+      - name: Install MacPorts
+        run: |
+          set -euo pipefail
+          pkg="$RUNNER_TEMP/MacPorts-2.12.7-26-Tahoe.pkg"
+          curl -fsSL -o "$pkg" \
+            https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-26-Tahoe.pkg
+          echo "588f14ccd3c6199559a070a80e6cddd6871721a08cc434775bf54378fd667910  $pkg" \
+            | shasum -a 256 -c -
+          sudo installer -pkg "$pkg" -target /
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          /opt/local/bin/port version
+
       - name: Install acpica
         run: |
-          sudo port install acpica
-          iasl -v
+          sudo /opt/local/bin/port install acpica
+          /opt/local/bin/iasl -v
 
       - name: Compile ACPI
         run: ./scripts/01-build-acpi.py

@@ -46,14 +46,6 @@ def _user_keychains() -> list[str]:
     ]
 
 
-def _login_keychain() -> Path:
-    text = _text(_run(["security", "default-keychain", "-d", "user"]))
-    path = text.strip().strip('"')
-    if not path:
-        raise SignError("security has no default user keychain")
-    return Path(path)
-
-
 def _find_identity(keychain: Path) -> str | None:
     text = _text(_run([
         "security", "find-identity", "-v", "-p", "codesigning", str(keychain),
@@ -69,9 +61,11 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
     key+chain bundle as one identity.  Everything lives under a temporary
     directory and the keychain is deleted even when signing fails.
     """
-    for tool in ("codesign", "security", "openssl"):
+    for tool in ("codesign", "security", "sudo"):
         if not shutil.which(tool):
             raise SignError(f"{tool} is required for signing")
+    if not Path("/usr/bin/openssl").is_file():
+        raise SignError("/usr/bin/openssl is required for signing")
 
     blocks = split_pem_certificates(cert.read_bytes())
     with tempfile.TemporaryDirectory(prefix="7430-codesign-") as tmp:
@@ -87,19 +81,20 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
         chain.write_bytes(b"\n".join(blocks[1:]) + b"\n" if len(blocks) > 1 else b"")
         ca.write_bytes(blocks[-1])
         p12_cmd = [
-            "openssl", "pkcs12", "-export",
+            "/usr/bin/openssl", "pkcs12", "-export",
             "-inkey", str(key), "-in", str(leaf),
             "-out", str(p12), "-passout", f"pass:{password}",
+            "-macalg", "sha1",
+            "-keypbe", "PBE-SHA1-3DES",
+            "-certpbe", "PBE-SHA1-3DES",
         ]
         if len(blocks) > 1:
             p12_cmd.extend(["-certfile", str(chain)])
         _run(p12_cmd)
 
-        login = _login_keychain()
         search_list = _user_keychains()
         trust_added = False
         try:
-            _run(["security", "unlock-keychain", str(login)])
             _run(["security", "create-keychain", "-p", password, str(keychain)])
             _run(["security", "set-keychain-settings", "-lut", "21600", str(keychain)])
             _run(["security", "unlock-keychain", "-p", password, str(keychain)])
@@ -119,10 +114,12 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
             ])
 
             # The leaf in the temporary keychain is only a *valid* identity
-            # after the login keychain trusts its CA.
+            # after the system trust store trusts its CA.  The admin domain
+            # needs no GUI authorization when written with sudo.
             _run([
-                "security", "add-trusted-cert", "-r", "trustRoot",
-                "-p", "codeSign", "-k", str(login), str(ca),
+                "sudo", "security", "add-trusted-cert", "-d", "-r", "trustRoot",
+                "-p", "codeSign", "-k", "/Library/Keychains/System.keychain",
+                str(ca),
             ])
             trust_added = True
 
@@ -140,7 +137,9 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
             verify_bundle(bundle)
         finally:
             if trust_added:
-                _run(["security", "remove-trusted-cert", str(ca)], check=False)
+                _run([
+                    "sudo", "security", "remove-trusted-cert", "-d", str(ca),
+                ], check=False)
             _run([
                 "security", "list-keychains", "-d", "user", "-s", *search_list,
             ], check=False)

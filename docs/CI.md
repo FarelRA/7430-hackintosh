@@ -11,7 +11,8 @@ from starting a build.
 | `build-graphics.yml` | `7430-graphics` | Patched, signed WhateverXe Graphics bundle |
 
 This project uses **MacPorts**, not Homebrew. `build-kexts.yml` installs
-`acpica` with `sudo port install acpica` and caches
+macports-base 2.12.7 for Tahoe, then `acpica` with
+`sudo /opt/local/bin/port install acpica`, and caches
 `/opt/local/var/macports/distfiles` keyed on the workflow. `build-graphics.yml`
 needs no package manager: it uses the macOS-provided `codesign`, `security`,
 `pkgutil` and `shasum`.
@@ -68,7 +69,7 @@ in the uploaded artifacts.
 Reproduce locally on macOS with Xcode command-line tools:
 
 ```sh
-sudo port install acpica
+sudo /opt/local/bin/port install acpica
 ./scripts/00-fetch-deps.py --pinned
 ./scripts/01-build-acpi.py
 ./scripts/02-build-kexts.py

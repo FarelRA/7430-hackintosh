@@ -124,8 +124,9 @@ The codesign helper does this in a temporary directory:
 
 ```sh
 # 1. turn the leaf key + chain into one PKCS#12 identity
-openssl pkcs12 -export -inkey leaf.key.pem -in leaf.pem \
-  -certfile chain.pem -out signing.p12 -passout pass:"$PASSWORD"
+/usr/bin/openssl pkcs12 -export -inkey leaf.key.pem -in leaf.pem \
+  -certfile chain.pem -out signing.p12 -passout pass:"$PASSWORD" \
+  -macalg sha1 -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES
 
 # 2. throw-away identity keychain
 security create-keychain -p "$PASSWORD" "$TMP/signing.keychain-db"
@@ -136,10 +137,9 @@ security import signing.p12 -k "$TMP/signing.keychain-db" -P "$PASSWORD" \
 security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" \
   "$TMP/signing.keychain-db"
 
-# 3. trust evaluation uses the login keychain, not just --keychain
-security unlock-keychain "$HOME/Library/Keychains/login.keychain-db"
-security add-trusted-cert -r trustRoot -p codeSign \
-  -k "$HOME/Library/Keychains/login.keychain-db" ca.pem
+# 3. trust the CA in the admin domain; sudo keeps it non-interactive
+sudo security add-trusted-cert -d -r trustRoot -p codeSign \
+  -k /Library/Keychains/System.keychain ca.pem
 
 # 4. the temporary keychain must also be in the user search list
 security list-keychains -d user -s "$TMP/signing.keychain-db" \
@@ -159,10 +159,10 @@ Cleanup restores the original keychain search list, removes the temporary
 trust setting, and deletes the temporary keychain, even if signing fails.
 
 A temporary keychain alone is not enough: `security find-identity -v` reports
-zero valid identities until the CA is trusted by the login keychain. The
-helper therefore adds the root to the login keychain's trust settings for the
-duration of the build, then removes it. `codesign` still needs the identity in
-the temporary keychain; the trust setting is what makes it valid.
+zero valid identities until the CA is trusted. The helper adds the root to the
+system trust store for the duration of the build, then removes it. `codesign`
+still needs the identity in the temporary keychain; the trust setting is what
+makes it valid.
 
 The `--timestamp=none` flag keeps the build offline and deterministic. The
 bundle is re-sealed with `--deep`, which signs the nested `CS`,
