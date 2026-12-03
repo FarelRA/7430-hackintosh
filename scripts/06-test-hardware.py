@@ -167,6 +167,7 @@ def compile_helpers():
          ["-framework", "Foundation", "-framework", "AVFoundation",
           "-framework", "CoreMedia", "-framework", "CoreVideo"]),
         ("bt_scan", "bt_scan.m", ["-framework", "Foundation", "-framework", "IOBluetooth"]),
+        ("audio_route", "audio_route.m", ["-framework", "Foundation", "-framework", "CoreAudio"]),
     ]
     ok = True
     for name, src, flags in tools:
