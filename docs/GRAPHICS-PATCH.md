@@ -157,7 +157,21 @@ keychain, even if signing fails.
 `security find-identity -v` reports zero valid identities because the CA is
 not in the build machine's trust store. That is intentional: `codesign` still
 accepts the imported identity, and AMFI trust comes from the matching
-`AMFIAnchor` provider at boot. No trust setting is added or removed.
+`AMFIAnchor` provider plus `AMFIPass` at boot. No trust setting is added or
+removed.
+
+`codesign --deep` re-signs the nested code and the main
+`AppleIntelTGLGraphicsMTLDriver` binary with the project CA. That removes the
+original OCLP platform-binary property from the main driver, so WindowServer
+rejects a plain re-signed bundle with:
+
+```text
+mapping process is a platform binary, but mapped file is not
+```
+
+`AMFIPass` patches the AMFI library-validation path that produces that error.
+`AMFIAnchor` still grants CoreTrust exec trust for the same CA. Keep both
+kexts enabled; do not fall back to `amfi=0x80`.
 
 The `--timestamp=none` flag keeps the build offline and deterministic. The
 bundle is re-sealed with `--deep`, which signs the nested `CS`,
@@ -200,6 +214,13 @@ The helper reads the root SKID and SPKI with `openssl`, verifies a supplied
 leaf-to-root chain, and emits the JSON. The matching AMFIAnchor provider
 kext must also be in the EFI; a valid code signature alone does not make
 AMFI trust the payload.
+
+Two AMFI gates matter for this bundle. AMFIAnchor and its injector cover the
+CoreTrust exec policy, which is the path the original OCLP-signed driver
+already used. AMFIPass 1.4.1 covers the AMFI library-validation path that
+WindowServer uses when it maps a platform binary. Both are in `Kernel > Add`
+and AMFIPass has no kernel range; `-amfipassbeta` is in `boot-args` because
+the pinned 1.4.1 build needs it on Darwin 24 and later.
 
 The project CA and leaf live in `local/amfi-ca/` (`ca.key`, `ca.pem`,
 `leaf.key`, `leaf.pem`, `chain.pem`). `local/` is gitignored, so back up the
@@ -268,8 +289,8 @@ offsets and the 84-byte ranges are part of the reviewed change.
 - The patch was verified by disassembly and byte comparison, not by a live
   Metal workload on this machine.
 - The codesign path was exercised with the project's local CA/leaf. AMFI
-  acceptance on boot still needs the matching AMFIAnchor provider kext and a
+  acceptance on boot still needs AMFIAnchor, its injector, AMFIPass and a
   hardware boot.
 - `codesign --verify --strict` proves the bundle seal and signature are
   intact. It does not prove AMFI/CoreTrust will accept the anchor; that needs
-  the matching AMFIAnchor provider and a boot test.
+  the matching AMFIAnchor provider, AMFIPass and a boot test.

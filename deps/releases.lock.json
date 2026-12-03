@@ -1,4 +1,11 @@
 {
+  "amfipass": {
+    "asset": "AMFIPass-v1.4.1-RELEASE.zip",
+    "commit": "76516394fddb7ce4526ccbcc5b806795c30e9a89",
+    "path": "payloads/Kexts/Acidanthera/AMFIPass-v1.4.1-RELEASE.zip",
+    "repo": "dortania/OpenCore-Legacy-Patcher",
+    "sha256": "07b266145906db41f4b13a7938fbb173ea28888cc1fa65f84417f8820adc961e"
+  },
   "opencore": {
     "asset": "OpenCore-1.0.8-RELEASE.zip",
     "repo": "acidanthera/OpenCorePkg",

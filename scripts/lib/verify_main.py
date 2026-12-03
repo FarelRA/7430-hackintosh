@@ -10,6 +10,7 @@ from pathlib import Path
 from .paths import ROOT
 from .verify_acpi import check_acpi_renames
 from .verify_amfi import check_amfi_anchor
+from .verify_amfipass import check_amfipass
 from .verify_config import CFG, check_config
 from .verify_layout import check_layout
 
@@ -75,6 +76,10 @@ def main(description: str) -> int:
 
     print("== AMFI anchor ==")
     if check_amfi_anchor() != 0:
+        fail = True
+
+    print("== AMFIPass ==")
+    if check_amfipass() != 0:
         fail = True
 
     print("== EFI layout ==")

@@ -536,7 +536,11 @@ exist on this model; binding the compatible string there would do nothing.
 ### SIP
 
 `csr-active-config = 0x803`. This is what AMFIAnchor + WhateverXe-Graphics
-require. Do **not** use AMFIPass; keep AMFI enabled.
+require. Keep AMFI enabled. The trust path is split in two: AMFIAnchor and its
+injector grant CoreTrust exec trust for the project CA, while AMFIPass 1.4.1
+patches the AMFI library-validation path used when WindowServer maps the
+re-signed Metal bundle. AMFIPass is loaded without a kernel range and needs
+`-amfipassbeta` on Darwin 24 and later. Do not add `amfi=0x80`.
 
 ### SMBIOS
 
@@ -552,8 +556,10 @@ which `04-personalize.py` reads automatically.
 1. `Lilu`: everything else hooks it.
 2. `VirtualSMC` + `SMCBatteryManager` + `SMCProcessor` + `SMCLightSensor` +
    `SMCDellDDV`.
-3. `WhateverXe`, then `AMFIAnchor`, then `AMFIAnchorInjector` (codeless).
-   `IntelHybridCores` comes with the CPU/kext block.
+3. `WhateverXe`, then `AMFIAnchor`, then `AMFIAnchorInjector` (codeless),
+   then `AMFIPass`. AMFIPass must come after the anchor and injector so the
+   exec policy is installed first. `IntelHybridCores` comes with the
+   CPU/kext block.
 4. `AppleALC`, then `SimpleHDA` (Tahoe audio restore).
 5. `VoodooInput` (standalone, once), then `VoodooI2C`, `VoodooI2CHID`, then
    `VoodooInjector`.

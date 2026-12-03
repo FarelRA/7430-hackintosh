@@ -128,6 +128,29 @@ def build_voodooinput(jobs: int) -> None:
     seed_voodooinput()
 
 
+def build_amfipass() -> None:
+    """Stage the pinned AMFIPass release kext.
+
+    AMFIPass is a binary-only Lilu plugin from the OCLP payloads. It patches
+    the AMFI library-validation path that WindowServer uses when it maps a
+    re-signed GPU driver, while AMFIAnchor keeps handling CoreTrust exec
+    policy. The pinned archive is unpacked by 00-fetch-deps.py.
+    """
+    print("=== AMFIPass ===")
+    source = DEPS / "releases" / "amfipass" / "payload" / "AMFIPass.kext"
+    info = source / "Contents" / "Info.plist"
+    binary = source / "Contents" / "MacOS" / "AMFIPass"
+    if not info.is_file() or not binary.is_file():
+        die(f"missing {source}; run 00-fetch-deps.py")
+    with open(info, "rb") as f:
+        data = plistlib.load(f)
+    if data.get("CFBundleIdentifier") != "com.dhinakg.AMFIPass":
+        die(f"{info} is not AMFIPass")
+    dest = KEXTS_OUT / "AMFIPass.kext"
+    shutil.rmtree(dest, ignore_errors=True)
+    shutil.copytree(source, dest, symlinks=True)
+
+
 def build_applealc(jobs: int) -> None:
     build_xcode("AppleALC", DEPS / "AppleALC" / "AppleALC.xcodeproj", "AppleALC", jobs)
 

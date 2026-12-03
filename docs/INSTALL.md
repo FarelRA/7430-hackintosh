@@ -76,6 +76,7 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `IntelHybridCores.kext` | rodgod-rr/IntelHybridCores | P/E scheduler |
 | `SMCDellDDV.kext` | `src/kexts/smcdellddv` | Dell WMI fan/temperature |
 | `AMFIAnchor.kext` + injector | b00t0x/AMFIAnchor | injector is codeless |
+| `AMFIPass.kext` | OCLP 1.4.1 release | binary-only; patches AMFI library validation for the re-signed Metal bundle |
 | `WhateverXe.kext` | b00t0x/WhateverXe + the feature series in `src/patches/whateverxe/` | makes `-wex-s0-csb-resync`, the eDP link handling and the Tiger Lake GPU-reset recovery real |
 | `S0ixStandby.kext` | labrouss/S0ixStandby | Deep Idle sleep |
 | `DeepIdleInputWake.kext` | labrouss/S0ixStandby | keyboard and trackpad wake from Deep Idle |
@@ -83,8 +84,9 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `xe-toque.app` | JulioNectar/XPS13Plus | touchscreen gestures (userspace) |
 
 `05-make-efi.py` only looks in `out/kexts/`;
-if a kext is missing, the build failed. Only OpenCore and
-the WhateverXe-Graphics package are release binaries.
+if a kext is missing, the build failed. Only OpenCore, the WhateverXe-Graphics
+package and AMFIPass are release binaries. AMFIPass is binary-only in OCLP, so
+it is staged from the pinned archive instead of compiled.
 
 ## 4. Build and sign the Graphics payload (macOS)
 
@@ -178,8 +180,8 @@ warning into a failure. The CI step accepts 2 explicitly.
 
 ### Graphics payloads
 
-The EFI only contains `WhateverXe.kext` + AMFIAnchor. The signed graphics
-payloads are installed **inside macOS**:
+The EFI contains `WhateverXe.kext`, AMFIAnchor, its injector and AMFIPass.
+The signed graphics payloads are installed **inside macOS**:
 
 1. Boot Tahoe with `csr-active-config=0x803` (already set).
 2. Open the pinned package that `00-fetch-deps.py` downloaded:
@@ -198,8 +200,10 @@ payloads are installed **inside macOS**:
    ```
 
    This replaces `AppleIntelTGLGraphicsMTLDriver.bundle` with the patched
-   `impostor.dylib` and re-seals it. Rerun `03-build-graphics.py` after any
-   WhateverXe Graphics update.
+   `impostor.dylib` and re-seals it. The bundle no longer carries the original
+   OCLP platform-binary signature, so AMFIPass must be loaded from the EFI for
+   WindowServer to map it. Rerun `03-build-graphics.py` after any WhateverXe
+   Graphics update.
 4. Reboot and confirm the driver loaded:
 
    ```sh
@@ -209,9 +213,13 @@ payloads are installed **inside macOS**:
    You should see `AppleIntelTGLCompat`, `AppleIntelTGLGraphics` and
    `AppleIntelTGLGraphicsFramebuffer`.
 
-Do not enable `WhateverGreen.kext` together with `WhateverXe.kext`. Do not use
-`AMFIPass`: WEX wants `AMFIAnchor.kext` + `AMFIAnchorInjector.kext` with AMFI
-left enabled.
+Do not enable `WhateverGreen.kext` together with `WhateverXe.kext`. Keep AMFI
+enabled and load the AMFI stack in order: `Lilu`, `AMFIAnchor`,
+`AMFIAnchorInjector`, then `AMFIPass`. AMFIAnchor grants CoreTrust exec trust
+for the project CA. AMFIPass 1.4.1 patches the AMFI library-validation path
+that WindowServer uses when it maps the re-signed Metal driver. The pinned
+1.4.1 build needs `-amfipassbeta`, which is already in `boot-args`. Do not add
+`amfi=0x80`, `amfi_get_out_of_my_way=0x1` or `-amfipassoff`.
 
 ### Audio
 

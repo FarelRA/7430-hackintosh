@@ -47,8 +47,8 @@ scripts/lib/verify_*.py
 ```
 
 The job fetches the pinned sources and releases, compiles every SSDT, builds
-every kext from its pinned source commit, assembles the EFI and runs
-`scripts/06-verify.py`. Exit code 2 is accepted because CI has no local SMBIOS
+every kext from its pinned source commit, stages the binary-only AMFIPass
+release, assembles the EFI and runs `scripts/06-verify.py`. Exit code 2 is accepted because CI has no local SMBIOS
 serial; any other non-zero code fails the job. `scripts/04-personalize.py` is
 not run in CI, so no serial is ever uploaded.
 
@@ -108,8 +108,8 @@ Signing uses the built-in **`/usr/bin/codesign`** with a throw-away keychain
 created and deleted by `scripts/03-build-graphics.py`; it also imports the
 leaf key and certificate chain with `security` in a temporary directory.
 No trust setting is changed on the runner; `codesign` accepts the imported
-identity and AMFI trust comes from the anchor at boot. No Homebrew, MacPorts
-or rcodesign package is installed.
+identity and AMFI trust comes from AMFIAnchor and AMFIPass at boot. No
+Homebrew, MacPorts or rcodesign package is installed.
 
 ### Secrets
 

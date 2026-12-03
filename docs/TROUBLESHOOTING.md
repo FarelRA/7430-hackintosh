@@ -177,9 +177,21 @@ scanout. Do **not** use `-wex-tgl-edp-keep`; it is Tiger Lake only.
 
 ### No Metal acceleration
 
-Confirm `WhateverXe.kext` and `AMFIAnchor.kext` + `AMFIAnchorInjector.kext`
-are enabled, `csr-active-config=0x803`, and the WhateverXe-Graphics package
-is installed inside macOS. Do not load `WhateverGreen` at the same time.
+Confirm `WhateverXe.kext`, `AMFIAnchor.kext` + `AMFIAnchorInjector.kext` and
+`AMFIPass.kext` are enabled, `-amfipassbeta` is in `boot-args`,
+`csr-active-config=0x803`, and the WhateverXe-Graphics package is installed
+inside macOS. Do not load `WhateverGreen` at the same time.
+
+### WindowServer crash loop after the Graphics install
+
+The patched bundle is re-signed with the project CA, so the main driver no
+longer carries the original OCLP platform-binary signature. WindowServer then
+logs `mapping process is a platform binary, but mapped file is not`, fails
+`MTLCreateSystemDefaultDevice()` and aborts at `Display.cpp:3228`. Confirm that
+`AMFIPass.kext` is enabled after `AMFIAnchorInjector.kext`, that
+`-amfipassbeta` is present, and that `-amfipassoff` and `amfi=0x80` are not.
+`AMFIAnchor` alone only covers CoreTrust exec policy; AMFIPass is what makes
+the library-validation path accept the re-signed bundle.
 
 ### FairPlay / Apple Music fails
 

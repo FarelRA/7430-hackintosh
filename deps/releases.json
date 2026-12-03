@@ -16,5 +16,12 @@
     "repo": "b00t0x/WhateverXe-Graphics",
     "tag": "v0.4.6",
     "asset": "AutoPkg-Assets.pkg"
+  },
+  {
+    "name": "amfipass",
+    "repo": "dortania/OpenCore-Legacy-Patcher",
+    "commit": "76516394fddb7ce4526ccbcc5b806795c30e9a89",
+    "asset": "AMFIPass-v1.4.1-RELEASE.zip",
+    "path": "payloads/Kexts/Acidanthera/AMFIPass-v1.4.1-RELEASE.zip"
   }
 ]

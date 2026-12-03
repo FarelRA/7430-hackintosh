@@ -10,6 +10,7 @@ license and copyright.
 | Graphics | [b00t0x/WhateverXe](https://github.com/b00t0x/WhateverXe) | BSD-3-Clause |
 | Graphics payloads | [b00t0x/WhateverXe-Graphics](https://github.com/b00t0x/WhateverXe-Graphics) | see upstream |
 | AMFI anchor | [b00t0x/AMFIAnchor](https://github.com/b00t0x/AMFIAnchor) | see upstream |
+| AMFI library validation | [dortania/OpenCore-Legacy-Patcher](https://github.com/dortania/OpenCore-Legacy-Patcher) AMFIPass 1.4.1 | see upstream |
 | EFI scaffold / SSDT templates | [Aniket601/Universal-AlderLake-IrisXe](https://github.com/Aniket601/Universal-AlderLake-IrisXe) | BSD-3-Clause |
 | Audio | [acidanthera/AppleALC](https://github.com/acidanthera/AppleALC) | BSD-3-Clause |
 | Audio restore (Tahoe) | [laobamac/SimpleHDA](https://github.com/laobamac/SimpleHDA) | see upstream |
@@ -29,6 +30,8 @@ license and copyright.
 
 ## Notes
 
+- `AMFIPass.kext` is OCLP's signed 1.4.1 binary. It is pinned by commit and
+  path in `deps/releases.json`; OCLP publishes no public source tree for it.
 - `SSDT-DEEPIDLE.dsl` is from S0ixStandby (BSD-3-Clause).
 - `DeepIdleInputWake.kext` is agostino64's Lilu plugin from S0ixStandby
   (BSD-3-Clause), based on rodgod-rr's Dell G15 keyboard-wake work

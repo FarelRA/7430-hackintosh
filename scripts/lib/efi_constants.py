@@ -9,8 +9,9 @@ DEFAULT_OUT = ROOT / "out" / "EFI"
 TEMPLATE = ROOT / "config" / "config.template.plist"
 DEFAULT_SMBIOS = ROOT / "local" / "smbios.env"
 
-# Order matters. WEX after Lilu, AMFIAnchor after Lilu, AppleALC before
-# SimpleHDA, VoodooI2C before VoodooI2CHID before VoodooInjector.
+# Order matters. WEX after Lilu, AMFIAnchor after Lilu, AMFIPass after
+# AMFIAnchor and its injector, AppleALC before SimpleHDA, VoodooI2C before
+# VoodooI2CHID before VoodooInjector.
 # (Bundle name, MinKernel, MaxKernel)
 KEXTS = [
     ("Lilu.kext", "", ""),
@@ -22,6 +23,9 @@ KEXTS = [
     ("WhateverXe.kext", "", ""),
     ("AMFIAnchor.kext", "20.0.0", "25.99.99"),
     ("AMFIAnchorInjector.kext", "20.0.0", "25.99.99"),
+    # No MinKernel/MaxKernel: AMFIPass carries its own version checks and
+    # the pinned 1.4.1 build needs -amfipassbeta on Darwin 24 and later.
+    ("AMFIPass.kext", "", ""),
     ("NVMeFix.kext", "", ""),
     ("ECEnabler.kext", "", ""),
     ("RestrictEvents.kext", "", ""),

@@ -25,6 +25,7 @@ from .build_custom import (
 )
 from .build_extra import build_btleadv, build_forbiddenitlwm, build_intelhybrid
 from .build_vendor import (
+    build_amfipass,
     build_applealc,
     build_bluetoolfixup,
     build_brightnesskeys,
@@ -77,6 +78,7 @@ STEPS = [
     ("IntelHybridCores", build_intelhybrid),
     ("SMCDellDDV", build_smcdellddv),
     ("AMFIAnchor", build_amfianchor),
+    ("AMFIPass", build_amfipass),
     ("WhateverXe", build_whateverxe),
     ("S0ixStandby", build_s0ixstandby),
     ("DeepIdleInputWake", build_deepidleinputwake),
@@ -133,7 +135,8 @@ def main(description: str) -> int:
         if name in {"Lilu"}:
             function(args.jobs)
         elif name in {"ForbiddenItlwm", "BTLEAdvFixup", "SMCDellDDV", "AMFIAnchor",
-                      "WhateverXe", "xe-toque", "XHCI-unsupported", "UTBDefault"}:
+                      "AMFIPass", "WhateverXe", "xe-toque", "XHCI-unsupported",
+                      "UTBDefault"}:
             function()
         else:
             function(args.jobs)

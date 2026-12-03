@@ -55,31 +55,66 @@ def materialize(archive: Path, dest: Path, force: bool) -> None:
     marker.write_text(archive.name + "\n")
 
 
+def entry_url(entry: dict) -> str:
+    """Return the pinned download URL for one release entry.
+
+    ``path`` selects a file from the repository tree at ``commit`` (or
+    ``tag``) instead of a release asset. This is how binary payloads that are
+    only published inside another project, such as AMFIPass in OCLP, stay
+    pinned without pulling the whole application package.
+    """
+    ref = entry.get("commit") or entry["tag"]
+    if entry.get("path"):
+        return (f"https://raw.githubusercontent.com/{entry['repo']}/{ref}/"
+                f"{entry['path']}")
+    return f"https://github.com/{entry['repo']}/releases/download/{ref}/{entry['asset']}"
+
+
 def fetch_releases(force: bool) -> int:
     entries = json.loads(RELEASES_JSON.read_text())
     RELEASES.mkdir(parents=True, exist_ok=True)
     lock = {}
     failed = 0
+    previous = {}
+    if RELEASES_LOCK.is_file() and not force:
+        try:
+            previous = json.loads(RELEASES_LOCK.read_text())
+        except json.JSONDecodeError:
+            previous = {}
 
     for entry in entries:
         name = entry["name"]
-        url = f"https://github.com/{entry['repo']}/releases/download/{entry['tag']}/{entry['asset']}"
+        ref = entry.get("commit") or entry["tag"]
+        url = entry_url(entry)
         out_dir = RELEASES / name
         out_dir.mkdir(parents=True, exist_ok=True)
         archive = out_dir / entry["asset"]
 
-        print(f"· {name} ({entry['repo']} {entry['tag']})")
+        print(f"· {name} ({entry['repo']} {ref})")
         try:
             if force or not archive.is_file():
                 download(url, archive)
             digest = file_sha256(archive)
+            expected = previous.get(name, {}).get("sha256")
+            if expected and expected != digest:
+                raise ValueError(
+                    f"sha256 mismatch for {entry['asset']}: "
+                    f"expected {expected}, got {digest}; use --force only "
+                    "after updating deps/releases.json deliberately"
+                )
             materialize(archive, out_dir / "payload", force)
-            lock[name] = {
+            locked = {
                 "repo": entry["repo"],
-                "tag": entry["tag"],
                 "asset": entry["asset"],
                 "sha256": digest,
             }
+            if entry.get("commit"):
+                locked["commit"] = entry["commit"]
+            else:
+                locked["tag"] = entry["tag"]
+            if entry.get("path"):
+                locked["path"] = entry["path"]
+            lock[name] = locked
             print(f"  sha256 {digest[:16]}…")
         except Exception as exc:  # noqa: BLE001 - report and keep going
             print(f"  FAILED: {exc}", file=sys.stderr)

@@ -126,7 +126,7 @@ def apply_config(
     # collecting a failed-boot or panic log. Sleep is enabled, and the
     # non-test experimental S0ix/AirDrop flags are deliberate.
     nvram["boot-args"] = (
-        "npci=0x2000 "
+        "npci=0x2000 -amfipassbeta "
         "-allow3d -disablegfxfirmware -igfxdvmt "
         "-wex-s0-csb-resync -s0ixnogpureset "
         "-wex-tgl-gpurec -wex-tgl-gpurec-halt -wex-tgl-stampfix "

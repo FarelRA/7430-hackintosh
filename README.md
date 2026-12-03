@@ -61,7 +61,9 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
   eDP patch trains the internal panel at its eDP 1.4 optional rate, with
   `-wex-edp-keep` as the firmware-trained mode. The TGL stability patch adds
   GPU-reset recovery (`-wex-tgl-gpurec`) so a hung render engine does not take
-  the whole system down.
+  the whole system down. `AMFIAnchor` + injector cover CoreTrust exec policy
+  and `AMFIPass` covers the AMFI library-validation path, so the re-signed
+  Metal bundle maps into WindowServer without `amfi=0x80`.
 - **ACPI:** SSDT pack from the 7430 DSDT, including `SSDT-7430-I2C`
   for the dual I2C-HID touch devices and `SSDT-DEEPIDLE` for S0ix.
 - **Audio:** AppleALC ALC289 layout `93` + SimpleHDA (Tahoe has no
@@ -80,8 +82,9 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
 
 Every compiled kext is built from the tip of its upstream default branch,
 pinned by commit in [`deps/sources.lock`](deps/sources.lock). The plist-only USB
-kexts are built from source; only OpenCore and WhateverXe-Graphics are
-downloaded binaries.
+kexts are built from source. Only OpenCore, WhateverXe-Graphics and AMFIPass
+are downloaded binaries; AMFIPass has no public source tree and is pinned to a
+commit and path inside the OCLP repository.
 
 ## Requirements
 

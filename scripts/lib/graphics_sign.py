@@ -119,6 +119,10 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
                     "no code-signing identity in the temporary keychain"
                 )
 
+            # --deep re-signs every nested Mach-O with the project CA. That
+            # drops the original OCLP platform-binary property from the main
+            # driver, so the EFI loads AMFIPass for the AMFI library-validation
+            # path and AMFIAnchor for CoreTrust exec policy.
             _run([
                 "codesign", "--force", "--deep",
                 "--sign", identity, "--keychain", str(keychain),

@@ -154,7 +154,7 @@ macOS arms it. `-s0ixecwake` is the wake mode for devices **without**
 Dropped.
 
 ### SIP
-`0x803`, the minimum WEX/AMFIAnchor need. Reference A uses `0x0FEF`.
+`0x803`, the minimum WEX/AMFIAnchor/AMFIPass need. Reference A uses `0x0FEF`.
 
 ## Not used
 
@@ -166,7 +166,8 @@ Dropped.
 | VoodooRMI + dwt patch | Synaptics-only |
 | VoodooInput jumpfix | root cause fixed in SMCDellDDV |
 | RehabMan's full `XHCI-unsupported` | the focused `51ed` personality is enough |
-| `AirportItlwm`, `IntelBTPatcher`, `AMFIPass` | superseded by ForbiddenItlwm/BTLEAdvFixup/AMFIAnchor |
+| `AirportItlwm`, `IntelBTPatcher` | superseded by ForbiddenItlwm/BTLEAdvFixup |
+| `AMFIPass` alone | replaced by AMFIAnchor for exec trust plus AMFIPass for library validation |
 | NebbaGiveUp's HDMI RGB override | optional; not required to boot |
 | `BtIdle` | private and unlicensed; Bluetooth stays powered at idle (~0.75 W) |
 | `Kernel > Block` for `IONVMeFamily` | Sequoia 24.x only; documented as a workaround, not shipped |
@@ -196,7 +197,7 @@ The rulings cover all seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`,
 |---|---|
 | Sleep default | Upstream ships `disablesleep 1`; **this build enables sleep** and documents disabling it. |
 | Experimental flags | Upstream only documents them; **this build enables the non-test S0ix and AirDrop experimental flags**. Test-only flags stay off. |
-| SIP | Upstream `0x0FEF` (very permissive); ours `0x803`, the minimum WEX/AMFIAnchor need. |
+| SIP | Upstream `0x0FEF` (very permissive); ours `0x803`, the minimum WEX/AMFIAnchor/AMFIPass need. |
 | `-s0ixecwake` | Still absent: `LID0._PRW` is a real GPE. |
 | Wi-Fi flag list | Upstream still lists the full 18-flag set; from 0.7.0-alpha.2 it is the default, so only `-itlawdlnocoexmulti`/`itlwm_he=1`/`-btleadv` change anything. Old flags are read but harmless. |
 | `-wex-edp-keep` | Upstream's black-screen advice named the Tiger Lake-only `-wex-tgl-edp-keep`, which does not apply here. This build adds a Display13 `-wex-edp-keep` as the firmware-trained mode; the default is the eDP 1.4 optional-rate path. |

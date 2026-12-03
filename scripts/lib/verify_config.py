@@ -100,6 +100,7 @@ def check_config() -> int:
 
     boot_args = nvram.get("boot-args", "")
     required_flags = [
+        "-amfipassbeta",
         "-allow3d", "-disablegfxfirmware", "-igfxdvmt", "-wex-s0-csb-resync",
         "-s0ixnogpureset", "-wex-tgl-gpurec", "-wex-tgl-gpurec-halt",
         "-wex-tgl-stampfix", "-wex-va-nullguard",
