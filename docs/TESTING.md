@@ -100,6 +100,20 @@ sudo log show --last boot | grep -iE 'AppleALC|SimpleHDA'
 | Internal mic | input level moves in Sound settings |
 | Headset mic | combo jack mic works |
 | Layout | `layout-id` and `apple-layout-id` 93 in `DeviceProperties` |
+| Audio after wake | speakers still work; EAPD `0x02` and pin output `0x40` |
+| SimpleHDA | version 1.0.4, `SimpleHDAState` reports the stack registered |
+
+Wake regression:
+
+```sh
+pmset sleepnow   # wake with the power button
+alc-verb 0x14 0x0F0C 0   # expect 0x02 (EAPD on)
+alc-verb 0x14 0x0F07 0   # expect 0x40 (speaker pin out)
+```
+
+SimpleHDA 1.0.4 hooks `performPowerStateChange` and replays the wake verbs
+in the kext; if EAPD is `0x00` after wake the hook did not install, so check
+`log show --last boot | grep SimpleHDA` for `wake hook`.
 
 ## Wireless
 

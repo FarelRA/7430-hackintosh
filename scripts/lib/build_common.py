@@ -24,7 +24,9 @@ REPOS = [
 # Feature series. Each project keeps its own ordered `series` file.
 WEX_SERIES = SRC / "patches" / "whateverxe" / "series"
 PS2_SERIES = SRC / "patches" / "voodoops2" / "series"
-PATCHED_REPOS = [("WhateverXe", WEX_SERIES), ("VoodooPS2", PS2_SERIES)]
+SIMPLEHDA_SERIES = SRC / "patches" / "simplehda" / "series"
+PATCHED_REPOS = [("WhateverXe", WEX_SERIES), ("VoodooPS2", PS2_SERIES),
+                 ("SimpleHDA", SIMPLEHDA_SERIES)]
 
 # Boot arguments the built WhateverXe image must contain.
 WEX_FLAGS = [

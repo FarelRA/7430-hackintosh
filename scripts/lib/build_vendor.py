@@ -12,6 +12,7 @@ from .build_common import (
     DEPS,
     KEXTS_OUT,
     PS2_SERIES,
+    SIMPLEHDA_SERIES,
     apply_series,
     build_xcode,
     die,
@@ -318,5 +319,6 @@ def seed_simplehda_layout() -> None:
 
 
 def build_simplehda(jobs: int) -> None:
+    apply_series(DEPS / "SimpleHDA", SIMPLEHDA_SERIES)
     seed_simplehda_layout()
     build_xcode("SimpleHDA", DEPS / "SimpleHDA" / "SimpleHDA.xcodeproj", "SimpleHDA", jobs)

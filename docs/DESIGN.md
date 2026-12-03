@@ -127,7 +127,7 @@ AppleHDA binary and its resources. `DisableLinkeditJettison` is true.
 
 The 7430 uses **ALC289 layout 93**. This is the layout verified on the same
 model (SimpleHDA issue #6), not a graph inferred from another XPS. SimpleHDA
-1.0.3 serves AppleHDA resources from its own embedded payload, so the stock
+1.0.4 serves AppleHDA resources from its own embedded payload, so the stock
 layout 93 (a different codec, `PathMapID 57`) would be used if left alone.
 `scripts/lib/build_vendor.py` replaces it with AppleALC's ALC289 layout 93
 and merges AppleALC's `PathMapID 289` into the payload's `Platforms.xml`
@@ -144,6 +144,21 @@ each ConfigData verb with the node temporarily powered and restores the old
 state afterwards, so `AFGLowPowerState` is what actually keeps the widgets
 up; a `0x705` verb in ConfigData is undone. Verify the idle HDEF interrupt
 rate after changing it (issue #6).
+
+The seed fixes boot but not wake: after Deep Idle, AppleHDA returns the amp
+to D3 and EAPD reads `0x00` again. `WakeConfigData` / `WakeVerbReinit` are
+AppleALC keys, not AppleHDA keys, and SimpleHDA does not implement AppleALC's
+`performPowerStateChange` hook, so nothing replays the verbs. SimpleHDA is
+patched (kext-level, no daemon) with AppleALC's analog wake path:
+`AppleHDADriver::performPowerStateChange` records sleep, and the first
+idle/active transition after it calls
+`AppleHDACodecGeneric::initializePinConfigDefaultFromOverride` again with the
+codec as its config device. A companion hook on that same method publishes
+the `WakeConfigData` variant of the ALC289 entry on the codec at boot.
+`scripts/lib/build_vendor.py` applies the series from
+`src/patches/simplehda/` and regenerates the Xcode project so the new source
+is compiled. Verify after wake with
+`alc-verb 0x14 0x0F0C 0` (`0x02`) and `alc-verb 0x14 0x0F07` (`0x40`).
 
 HDEF carries `layout-id` and `apple-layout-id` 93. AppleALC reads
 `layout-id`; Lilu reports `apple-layout-id` to AppleHDA. Both are set in
