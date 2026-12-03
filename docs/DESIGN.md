@@ -122,9 +122,8 @@ touch devices carry `_CID = PNP0C50`; `TPL0._HID` resolves to `WCOM498D` and
 ## Audio
 
 macOS 26 removed `AppleHDA.kext`, so the stack is `Lilu -> AppleALC ->
-SimpleHDA`. AppleALC supplies the ALC289 pin configuration; SimpleHDA
-restores the AppleHDA binary and its resources. `DisableLinkeditJettison` is
-true.
+SimpleHDA`. AppleALC supplies the ALC289 layout; SimpleHDA restores the
+AppleHDA binary and its resources. `DisableLinkeditJettison` is true.
 
 The 7430 uses **ALC289 layout 93**. This is the layout verified on the same
 model (SimpleHDA issue #6), not a graph inferred from another XPS. SimpleHDA
@@ -134,6 +133,17 @@ layout 93 (a different codec, `PathMapID 57`) would be used if left alone.
 and merges AppleALC's `PathMapID 289` into the payload's `Platforms.xml`
 before SimpleHDA is built. The AppleHDA bundle is re-signed and its manifest
 is regenerated.
+
+AppleALC's pin-config hook does not run against SimpleHDA's embedded
+AppleHDA either, so the codec would keep its BIOS defaults: speaker amp
+(EAPD) off and output widgets in D3. The stream runs, but the speakers are
+silent. The same build step appends a `HDAConfigDefault` entry for
+`10EC:0289` / layout 93 to the payload's `AppleHDAHardwareConfigDriver`,
+with EAPD and pin-output verbs plus `AFGLowPowerState` 3. AppleHDA runs
+each ConfigData verb with the node temporarily powered and restores the old
+state afterwards, so `AFGLowPowerState` is what actually keeps the widgets
+up; a `0x705` verb in ConfigData is undone. Verify the idle HDEF interrupt
+rate after changing it (issue #6).
 
 HDEF carries `layout-id` and `apple-layout-id` 93. AppleALC reads
 `layout-id`; Lilu reports `apple-layout-id` to AppleHDA. Both are set in

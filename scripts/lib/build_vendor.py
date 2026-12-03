@@ -184,6 +184,72 @@ def _resource_plist(data: bytes) -> dict:
     )
 
 
+def _hda_verb(nid: int, verb: int, payload: int) -> bytes:
+    """Pack one HDA verb the way AppleHDA's ConfigData expects it."""
+    return ((nid << 20) | (verb << 8) | payload).to_bytes(4, "big")
+
+
+def seed_simplehda_speaker_power() -> None:
+    """Give the restored AppleHDA the ALC289 init verbs it never gets.
+
+    AppleALC's pin-config hook does not run against SimpleHDA's embedded
+    AppleHDA, so the codec falls back to its BIOS defaults. Those leave the
+    speaker amp (EAPD) off and the output widgets in D3, which is silent
+    even though the stream runs. Seed the hardware-config table that
+    AppleHDA reads at codec init instead of fixing it by hand with alc-verb.
+    """
+    bundle = (DEPS / "SimpleHDA" / "Resources" / "AppleHDA.kext" /
+              "Contents" / "PlugIns" / "AppleHDAHardwareConfigDriver.kext")
+    info_path = bundle / "Contents" / "Info.plist"
+    if not info_path.is_file():
+        die("SimpleHDA AppleHDA hardware config driver is missing")
+
+    verbs = []
+    # Speaker/headphone amp enable (EAPD), then the pin output drivers.
+    # AppleHDA runs each ConfigData verb with the node temporarily powered
+    # and restores the old power state afterwards, so a 0x705 verb cannot
+    # keep widgets in D0; AFGLowPowerState does that. The BIOS pin configs
+    # are left alone because they already match layout 93's paths.
+    for nid in (0x14, 0x17, 0x21):
+        verbs.append(_hda_verb(nid, 0x70C, 0x02))
+    for nid in (0x14, 0x17, 0x21):
+        verbs.append(_hda_verb(nid, 0x707, 0x40))
+    config_data = b"".join(verbs)
+
+    with open(info_path, "rb") as f:
+        info = plistlib.load(f)
+    personality = info["IOKitPersonalities"]["HDA Hardware Config Resource"]
+    defaults = personality["HDAConfigDefault"]
+    defaults[:] = [
+        entry for entry in defaults
+        if not (entry.get("CodecID") == 283902601 and
+                entry.get("LayoutID") == AUDIO_LAYOUT)
+    ]
+    defaults.append({
+        # 3 is the state AppleHDA needs to power the widgets up on stream
+        # start; 0 leaves them in D3 and the speakers silent. Watch the
+        # HDEF interrupt rate for the issue #6 storm.
+        "AFGLowPowerState": b"\x03\x00\x00\x00",
+        "CodecID": 283902601,
+        "FuncGroup": 1,
+        "LayoutID": AUDIO_LAYOUT,
+        "Comment": "FarelRA - ALC289 1028:0B0C layout 93 speaker power",
+        "ConfigData": config_data,
+        "WakeConfigData": config_data,
+        "WakeVerbReinit": True,
+    })
+    with open(info_path, "wb") as f:
+        plistlib.dump(info, f, fmt=plistlib.FMT_XML)
+
+    # The plugin's Info.plist is sealed by its own signature, so re-sign it
+    # before the outer AppleHDA bundle is sealed again below.
+    subprocess.run(
+        ["codesign", "--force", "--sign", "-",
+         "--preserve-metadata=entitlements", str(bundle)],
+        check=True,
+    )
+
+
 def seed_simplehda_layout() -> None:
     """Teach the restored AppleHDA the verified ALC289 layout.
 
@@ -223,6 +289,8 @@ def seed_simplehda_layout() -> None:
         die(f"Platforms.xml is missing PathMapID(s) {sorted(missing)}")
     with open(platforms_path, "wb") as f:
         f.write(zlib.compress(plistlib.dumps(platforms)))
+
+    seed_simplehda_speaker_power()
 
     # The payload is Apple-signed, and adding a resource invalidates the
     # bundle seal that SimpleHDA verifies. Re-sign the outer bundle ad hoc;

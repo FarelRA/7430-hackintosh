@@ -164,11 +164,12 @@ def check_config() -> int:
         image = shda.read_bytes()
         stale = [name for name in (b"layout69.xml.zlib", b"layout143.xml.zlib")
                  if name in image]
-        if b"layout93.xml.zlib" in image and not stale:
-            print("  ok   SimpleHDA payload carries only ALC289 layout 93")
+        power = b"ALC289 1028:0B0C layout 93 speaker power"
+        if b"layout93.xml.zlib" in image and not stale and power in image:
+            print("  ok   SimpleHDA payload carries layout 93 and speaker power")
         else:
             fail = True
-            print("  FAIL SimpleHDA payload has the wrong layout resource")
+            print("  FAIL SimpleHDA payload lacks layout 93 or speaker power")
     else:
         fail = True
         print("  FAIL SimpleHDA executable is missing")

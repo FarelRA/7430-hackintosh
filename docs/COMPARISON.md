@@ -133,7 +133,9 @@ Reference A runs VoodooHDA in `/Library/Extensions`. We keep AppleALC layout
 `93` (the 7430's ALC289 `1028:0B0C` layout, verified on this model in
 SimpleHDA issue #6) + SimpleHDA in the EFI: native, survives updates, no SIP
 relaxation. The build seeds AppleALC's layout 93 and `Platforms93` into
-SimpleHDA's payload. VoodooHDA stays documented as the alternate driver.
+SimpleHDA's payload, plus a `HDAConfigDefault` entry that turns on the
+speaker amp (EAPD), powers the output widgets and enables pin `0x14`.
+VoodooHDA stays documented as the alternate driver.
 
 ### Input
 Reference A has a Synaptics touchpad and uses VoodooRMI. The Latitude 7430

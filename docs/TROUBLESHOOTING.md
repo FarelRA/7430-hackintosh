@@ -205,6 +205,28 @@ If the model is `AppleHDA:7`, the `apple-layout-id` property is missing.
 If it is `AppleHDA:93` but there is no engine, the seeded layout did not
 reach the payload; rebuild `SimpleHDA` and check the build log.
 
+An engine can run while the speakers stay silent. The build also seeds a
+`HDAConfigDefault` entry that powers the output widgets and turns on the
+speaker amp. Check the three registers that matter, with `alcverbs=1`:
+
+```sh
+for n in 0x02 0x14; do alc-verb $n 0xF05 0; done   # want 0x00, not 0x33
+alc-verb 0x14 0xF0C 0                              # want 0x02 (EAPD)
+alc-verb 0x14 0xF07 0                              # want 0x40 (pin output)
+```
+
+`0x33` means D3, `0x00` means D0. If they are still off, the config entry
+did not reach the payload. As a one-boot check, set them by hand:
+
+```sh
+for n in 0x02 0x03 0x14 0x17 0x12; do alc-verb $n 0x705 0; done
+alc-verb 0x14 0x70C 0x02
+alc-verb 0x14 0x707 0x40
+```
+
+If sound returns, rebuild `SimpleHDA`; the build step writes the same
+verbs into `AppleHDAHardwareConfigDriver`.
+
 ### Alternate audio driver (VoodooHDA)
 
 Disable `AppleALC.kext` and `SimpleHDA.kext`, install VoodooHDA 3.6.x in

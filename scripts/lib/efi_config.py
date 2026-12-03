@@ -135,7 +135,10 @@ def apply_config(
         "-s0ixpwrbtnwake -s0ixrefclk -s0ixd3 "
         "-itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff "
         "-btleadvnodupfilter -itlwmwpa3 "
-        "-btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2"
+        "-btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2 "
+        # Keep the codec user client and the English device names. The
+        # layout itself is not repeated here.
+        "alcverbs=1 shda-lang=en"
     )
     nvram["csr-active-config"] = (0x803).to_bytes(4, "little")
 
