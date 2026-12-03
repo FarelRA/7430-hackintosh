@@ -26,7 +26,10 @@ SOURCES = [
     ("VoodooI2C", "https://github.com/VoodooI2C/VoodooI2C"),
     ("VoodooInjector", "https://github.com/Qonfused/VoodooInjector"),
     ("S0ixStandby", "https://github.com/labrouss/S0ixStandby"),
-    ("IntelBluetoothFirmware", "https://github.com/OpenIntelWireless/IntelBluetoothFirmware"),
+    # lshbluesky's fork carries the Tahoe support plus the updated AX211
+    # firmware blobs; upstream 2.5.0 still ships the 2023 blobs that leave
+    # the AX211 in bootloader mode (bluetoothd loops on HCI init).
+    ("IntelBluetoothFirmware", "https://github.com/lshbluesky/IntelBluetoothFirmware"),
     ("USBToolBox", "https://github.com/USBToolBox/kext"),
     ("SimpleHDA", "https://github.com/laobamac/SimpleHDA"),
     ("ForbiddenItlwm", "https://github.com/retropineaple/ForbiddenItlwm"),

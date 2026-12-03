@@ -303,6 +303,13 @@ Clipboard work. `BTLEAdvFixup.kext` supplies Bluetooth LE advertising and
 panics if two plugins do. Do not load `AirportItlwm` next to
 `ForbiddenItlwm`, and do not load `IntelBTPatcher` next to `BTLEAdvFixup`.
 
+`IntelBluetoothFirmware` is pinned to `lshbluesky/IntelBluetoothFirmware`
+(2.5.3) rather than upstream 2.5.0. The code is the same, but upstream still
+ships the 2023 AX211 firmware blobs (`ibt-0040-0041.sfi`); the controller
+stays in bootloader mode and `bluetoothd` loops on `HCI initialization
+failed`. The fork carries the 2026 blobs, where the `0040` and `1040`
+variants are the same image.
+
 From 0.7.0-alpha.2 the AirDrop flag set is on by default, so the EFI only
 needs:
 
