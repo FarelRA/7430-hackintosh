@@ -896,6 +896,25 @@ def test_sleep_live():
     else:
         add("Live S0ix residency", "SKIP", "no residency data")
 
+    # The speaker amp must come back after Deep Idle.  SimpleHDA replays the
+    # wake verbs from the kext; a zero EAPD here means the hook did not run.
+    alc = OUT / "alc-verb"
+    if alc.is_file():
+        regs = {}
+        for nid, verb in (("0x14", "0x0F0C"), ("0x14", "0x0F07"),
+                          ("0x14", "0x0F05")):
+            rc, out, _ = run([str(alc), nid, verb, "0"], timeout=10)
+            m = re.search(r"0x([0-9a-fA-F]{8})", out)
+            regs[(nid, verb)] = int(m.group(1), 16) if m else None
+        check("Audio after wake (EAPD)", regs.get(("0x14", "0x0F0C")) == 0x02,
+              f"0x{regs.get(('0x14','0x0F0C'),0):02x}")
+        check("Audio after wake (pin out)", regs.get(("0x14", "0x0F07")) == 0x40,
+              f"0x{regs.get(('0x14','0x0F07'),0):02x}")
+        check("Audio after wake (node D0)", regs.get(("0x14", "0x0F05")) == 0x00,
+              f"0x{regs.get(('0x14','0x0F05'),0):02x}")
+    else:
+        add("Audio after wake", "SKIP", "alc-verb missing")
+
 
 # --------------------------------------------------------------------------- #
 # main
