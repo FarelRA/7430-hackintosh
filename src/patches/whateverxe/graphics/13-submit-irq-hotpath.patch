@@ -1,0 +1,113 @@
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index 3470594..59ef252 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -169,6 +169,8 @@ static TGLSameTail::State tglSameTailState{},tglSameTailFailure{};
+ static TGLSubmitHistory::History<> tglSubmitHistory;
+ static bool tglSameTailSerialize(void *,void *,OSSerialize *);
+ static bool tglGSYNCReady,tglGSYNCObserveReady;
++static bool tglDiagEnabled;
++static bool tglHoldRenderWake;
+ static constexpr uint32_t tglTahoeDisabledTrials=31; // 1 completion, 2 indirect, 4 same-tail, 8 GSYNC, 16 RPCS
+ static bool tglSameTailRestoreEnabled;
+ // schema, attempts, writes, already disabled, guard failures, readback failures,
+@@ -13283,6 +13285,11 @@ bool XE::processTGLAccelerator(KernelPatcher &patcher, size_t index, mach_vm_add
+ 				dmaWriteOK=patcher.getError()==KernelPatcher::Error::NoError && !memcmp(site,jump,sizeof(jump));
+ 			}
+ 			IORegistryEntry::getRegistryRoot()->setProperty("TGLGuCDMAWriteObservationRouted",dmaWriteOK);
++			// Cache one-shot boot arguments instead of re-parsing the boot-arg
++			// string on every RCS submission. Both default to off.
++			tglDiagEnabled=checkKernelArgument("-wex-diag");
++			tglHoldRenderWake=checkKernelArgument("-wex-tgl-hold-render-wake");
++			IORegistryEntry::getRegistryRoot()->setProperty("TGLDiagEnabled",tglDiagEnabled);
+ 			bool hostOK=true;
+ 			if (checkKernelArgument("-disablegfxfirmware")) {
+ 				KernelPatcher::RouteRequest host[] {
+@@ -18125,8 +18132,11 @@ void tglCaptureHangDetail(const TGLHangPending::Capture &pending,const uint8_t *
+ }
+ 
+ static void tglSubmitHistoryRecord(void *owner,void *streamer,uint32_t ordinal,unsigned phase) {
+- if(!tglSameTailEnabled || !tglHangPreStopReady || tglSubmitHistory.stopped() ||
+-    !tglVM.nofault || owner!=tglHost.owner || streamer!=tglCSBEngines[0].streamer)return;
++ // Phase 0/1 are per-submit telemetry and require -wex-diag. Phase 2 is the
++ // hang-time capture and must keep working without the diagnostic argument.
++ if((!tglDiagEnabled && phase<2) || !tglSameTailEnabled || !tglHangPreStopReady ||
++    tglSubmitHistory.stopped() || !tglVM.nofault || owner!=tglHost.owner ||
++    streamer!=tglCSBEngines[0].streamer)return;
+  auto base=tglHostBase();if(!base)return;
+  TGLSubmitHistory::Record r{};r.q[0]=1;tglHostClock(r.q+1);
+  r.q[3]=ordinal;r.q[4]=phase;r.q[5]=reinterpret_cast<uint64_t>(owner);
+@@ -18622,13 +18632,15 @@ void XE::wrapTGLHostSubmit(void *streamer,uint32_t flags) {
+   }
+   tglCSBForceWake[0](renderWakeOwner,true,1);
+   if(tglGSYNCObserveReady && renderWakeOwner==tglHost.owner && streamer==tglCSBEngines[0].streamer) {
+-   if(auto base=tglHostBase()) {
++   // Initialize before the first native request, within serialized startup.
++   // Later brackets only verify retention; never change a live GSYNC domain.
++   // Once initialized, skip the steady-state 0xD84/0xB0A0 MMIO verification
++   // unless -wex-diag requests the per-submit receipt.
++   const bool initialize=tglGSYNCReady && n==0 && tglHost.startingOwner==renderWakeOwner;
++   if (__builtin_expect(initialize || tglDiagEnabled, 0)) if(auto base=tglHostBase()) {
+     const auto ack=*reinterpret_cast<volatile uint32_t *>(base+0xD84);
+     auto read=[&](uint32_t reg){return *reinterpret_cast<volatile uint32_t *>(base+reg);};
+     auto write=[&](uint32_t reg,uint32_t v){*reinterpret_cast<volatile uint32_t *>(base+reg)=v;};
+-    // Initialize before the first native request, within serialized startup.
+-    // Later brackets only verify retention; never change a live GSYNC domain.
+-    const bool initialize=tglGSYNCReady && n==0 && tglHost.startingOwner==renderWakeOwner;
+     const auto r=TGLGSYNC::apply(true,ack!=UINT32_MAX && (ack&2),initialize,read,write);
+     const auto ordinal=__atomic_fetch_add(tglGSYNCState+1,1ULL,__ATOMIC_RELAXED);
+     if(r.wrote)__atomic_fetch_add(tglGSYNCState+2,1ULL,__ATOMIC_RELAXED);
+@@ -18651,13 +18663,17 @@ void XE::wrapTGLHostSubmit(void *streamer,uint32_t flags) {
+   // Sparse resident-state receipt during existing RCS forcewake; no GPU write.
+   // This is not a claim to identify the incoming or currently executing draw.
+   const auto cpsOrdinal=__atomic_add_fetch(&tglCPSCounts[4],1,__ATOMIC_RELAXED);
+-  if(tglRPCSPowerReady && (cpsOrdinal<=8 || !(cpsOrdinal&255))) {
+-   uint32_t bank=2;uint64_t item=0,context=0;const auto sp=reinterpret_cast<uint64_t>(streamer);
+-   if(tglVM.nofault(sp+0x50,reinterpret_cast<uint64_t>(&bank),4)==4 && bank<2 &&
+-      tglVMRead(sp+0x30+(1-bank)*16,item) && item)tglVMRead(item,context);
+-   tglRPCSPowerObserve(renderWakeOwner,context,n,0);
+-  }
+-  if (cpsOrdinal<=8 || !(cpsOrdinal&255)) if (auto b=tglHostBase()) {
++  // Keep the first-submit receipt at boot; gate the periodic MMIO and nofault
++  // sampling behind -wex-diag so the normal submit path performs no telemetry.
++  const bool diagSample=__builtin_expect(cpsOrdinal==1 || (tglDiagEnabled && (cpsOrdinal<=8 || !(cpsOrdinal&255))),0);
++  if(diagSample) {
++   if(tglRPCSPowerReady) {
++    uint32_t bank=2;uint64_t item=0,context=0;const auto sp=reinterpret_cast<uint64_t>(streamer);
++    if(tglVM.nofault(sp+0x50,reinterpret_cast<uint64_t>(&bank),4)==4 && bank<2 &&
++       tglVMRead(sp+0x30+(1-bank)*16,item) && item)tglVMRead(item,context);
++    tglRPCSPowerObserve(renderWakeOwner,context,n,0);
++   }
++   if (auto b=tglHostBase()) {
+    const auto mcrBefore=*reinterpret_cast<volatile uint32_t *>(b+0xFDC);
+    const auto row=*reinterpret_cast<volatile uint32_t *>(b+0xE4F4);
+    const auto mcrAfter=*reinterpret_cast<volatile uint32_t *>(b+0xFDC);
+@@ -18681,6 +18697,7 @@ void XE::wrapTGLHostSubmit(void *streamer,uint32_t flags) {
+    __atomic_fetch_add(&tglCPSCounts[ptr==expected?10:11],1,__ATOMIC_RELAXED);
+    __atomic_fetch_add(&tglCPSCounts[(v&0x200)?6:7],1,__ATOMIC_RELAXED);
+    __atomic_fetch_add(&tglCPSCounts[5],1,__ATOMIC_RELAXED);
++   }
+   }
+   // Read only while the existing RCS submit wrapper owns forcewake.
+   // These are resident hardware values, not the incoming context's state.
+@@ -18738,9 +18755,9 @@ void XE::wrapTGLHostSubmit(void *streamer,uint32_t flags) {
+   TGLSameTail::prepare(tglSameTailState,reinterpret_cast<uint64_t>(renderWakeOwner),
+    reinterpret_cast<uint64_t>(streamer),tglCSBEngines[0].resets,read,force);
+  } else if(tglSameTailEnabled && streamer==tglCSBEngines[0].streamer)tglSameTailState.previous={};
+- if(renderWakeOwner)tglSubmitHistoryRecord(renderWakeOwner,streamer,n,0);
++ if(__builtin_expect(tglDiagEnabled,0) && renderWakeOwner)tglSubmitHistoryRecord(renderWakeOwner,streamer,n,0);
+  FunctionCast(wrapTGLHostSubmit,callbackXE->orgTGLHostSubmit)(streamer,flags);
+- if(renderWakeOwner)tglSubmitHistoryRecord(renderWakeOwner,streamer,n,1);
++ if(__builtin_expect(tglDiagEnabled,0) && renderWakeOwner)tglSubmitHistoryRecord(renderWakeOwner,streamer,n,1);
+  adlnQueueTraceSubmitFinish(queueTraceMask,renderWakeOwner);
+  if(executionSlot!=UINT32_MAX) {
+   tglExecutionSample(executionSlot+1,renderWakeOwner,1,1,reinterpret_cast<uintptr_t>(streamer),
+@@ -18758,7 +18775,7 @@ void XE::wrapTGLHostSubmit(void *streamer,uint32_t flags) {
+   // submit-only bracket; not a production PM policy. Subsequent submits stay
+   // balanced. The original path is unchanged without the explicit argument.
+   static uint32_t retained;
+-  const bool keep=checkKernelArgument("-wex-tgl-hold-render-wake") &&
++  const bool keep=__builtin_expect(tglHoldRenderWake,0) &&
+    __atomic_exchange_n(&retained,1U,__ATOMIC_RELAXED)==0;
+   if (keep) IORegistryEntry::getRegistryRoot()->setProperty("TGLRenderWakeLifetimeTrial",309,32);
+   else tglCSBForceWake[0](renderWakeOwner,false,1);

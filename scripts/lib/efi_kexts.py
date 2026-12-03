@@ -1,4 +1,4 @@
-"""Kext discovery, copying and config entries for scripts/04-make-efi.py."""
+"""Kext discovery, copying and config entries for scripts/05-make-efi.py."""
 from __future__ import annotations
 
 import plistlib
@@ -10,7 +10,7 @@ from .paths import ROOT
 
 
 def find_kext(bundle: str) -> Path | None:
-    # 03-build-kexts.py produces every kext, including the plist-only ones.
+    # 02-build-kexts.py produces every kext, including the plist-only ones.
     candidate = ROOT / "out" / "kexts" / bundle
     return candidate if candidate.is_dir() else None
 

@@ -1,4 +1,4 @@
-"""CLI orchestration for scripts/04-make-efi.py."""
+"""CLI orchestration for scripts/05-make-efi.py."""
 from __future__ import annotations
 
 import argparse
@@ -67,7 +67,7 @@ def main(description: str) -> int:
 
     oc_base = RELEASES / "opencore" / "payload" / "X64" / "EFI"
     if not oc_base.is_dir():
-        print("OpenCore release missing; run ./scripts/01-fetch-deps.py", file=sys.stderr)
+        print("OpenCore release missing; run ./scripts/00-fetch-deps.py", file=sys.stderr)
         return 1
 
     out_dir = Path(args.out).resolve()

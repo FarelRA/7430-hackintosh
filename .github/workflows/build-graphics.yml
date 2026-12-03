@@ -1,0 +1,172 @@
+name: build-graphics
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/graphics/**'
+      - 'config/amfi-anchor.json'
+      - 'deps/releases.json'
+      - 'deps/releases.lock.json'
+      - 'scripts/00-fetch-deps.py'
+      - 'scripts/03-build-graphics.py'
+      - 'scripts/lib/graphics_*.py'
+      - 'scripts/lib/amfi_*.py'
+      - 'scripts/lib/deps_*.py'
+      - 'scripts/lib/paths.py'
+      - '.github/workflows/build-graphics.yml'
+  pull_request:
+    paths:
+      - 'src/graphics/**'
+      - 'config/amfi-anchor.json'
+      - 'deps/releases.json'
+      - 'deps/releases.lock.json'
+      - 'scripts/00-fetch-deps.py'
+      - 'scripts/03-build-graphics.py'
+      - 'scripts/lib/graphics_*.py'
+      - 'scripts/lib/amfi_*.py'
+      - 'scripts/lib/deps_*.py'
+      - 'scripts/lib/paths.py'
+      - '.github/workflows/build-graphics.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # GitHub's x86_64 macOS 26 runner.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Cache pinned release binaries
+        uses: actions/cache@v6
+        with:
+          path: vendor/releases
+          key: releases-${{ runner.os }}-${{ hashFiles('deps/releases.lock.json') }}
+          restore-keys: |
+            releases-${{ runner.os }}-
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          python3 --version
+          command -v codesign
+          command -v security
+          command -v pkgutil
+
+      - name: Fetch pinned sources and releases
+        run: ./scripts/00-fetch-deps.py --pinned
+
+      - name: Prepare signing material
+        id: signing
+        env:
+          AMFI_CA_CERT_PEM: ${{ secrets.AMFI_CA_CERT_PEM }}
+          AMFI_CA_KEY_PEM: ${{ secrets.AMFI_CA_KEY_PEM }}
+        run: |
+          set -euo pipefail
+
+          # Push to main and manual runs must produce a production-signed
+          # artifact. Pull requests may fall back to --unsigned when the
+          # secrets are not configured (for example, fork PRs).
+          require_signing=true
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            require_signing=false
+          fi
+
+          if [ -n "${AMFI_CA_CERT_PEM:-}" ] && [ -n "${AMFI_CA_KEY_PEM:-}" ]; then
+            dir="$RUNNER_TEMP/amfi-signing"
+            umask 077
+            mkdir -p "$dir"
+            printf '%s\n' "$AMFI_CA_CERT_PEM" > "$dir/ca-cert.pem"
+            printf '%s\n' "$AMFI_CA_KEY_PEM" > "$dir/ca-key.pem"
+            chmod 600 "$dir/ca-cert.pem" "$dir/ca-key.pem"
+            {
+              echo "enabled=true"
+              echo "cert=$dir/ca-cert.pem"
+              echo "key=$dir/ca-key.pem"
+            } >> "$GITHUB_OUTPUT"
+            echo "Production signing enabled."
+          elif [ "$require_signing" = true ]; then
+            echo "::error::AMFI_CA_CERT_PEM and AMFI_CA_KEY_PEM are required for ${GITHUB_EVENT_NAME} (${GITHUB_REF})"
+            exit 1
+          else
+            echo "::warning::AMFI signing secrets are unavailable; building an unsigned PR artifact"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build graphics package
+        env:
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+          CA_CERT: ${{ steps.signing.outputs.cert }}
+          CA_KEY: ${{ steps.signing.outputs.key }}
+        run: |
+          set -euo pipefail
+          if [ "$SIGNING_ENABLED" = "true" ]; then
+            # Default signer: /usr/bin/codesign via a temporary keychain.
+            ./scripts/03-build-graphics.py --ca-cert "$CA_CERT" --ca-key "$CA_KEY"
+          else
+            # PR validation only: patch and package without a production signature.
+            ./scripts/03-build-graphics.py --unsigned
+          fi
+
+      - name: Verify graphics artifact
+        env:
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+        run: |
+          set -euo pipefail
+          test -f out/graphics/SHA256SUMS
+          (
+            cd out/graphics
+            shasum -a 256 -c SHA256SUMS
+          )
+
+          python3 -m py_compile out/graphics/install.py
+
+          # codesign rewrites the Mach-O signature, so the post-sign dylib
+          # hash is not the pre-sign patched hash.  Check the fixed hash on
+          # unsigned builds; signed builds are covered by the bundle seal.
+          if [ "$SIGNING_ENABLED" != "true" ]; then
+            dylib="out/graphics/AppleIntelTGLGraphicsMTLDriver.bundle/Contents/MacOS/impostor.dylib"
+            actual="$(shasum -a 256 "$dylib" | awk '{print $1}')"
+            expected="e60b7c86b4b699350843a39a9121cb1539034081969733d3d8ea6002b4101a95"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::patched impostor.dylib hash mismatch: $actual"
+              exit 1
+            fi
+          fi
+
+          bundle="$(find out/graphics -maxdepth 1 -type d -name '*.bundle' -print -quit)"
+          if [ -z "$bundle" ]; then
+            echo "::error::no .bundle found in out/graphics"
+            exit 1
+          fi
+
+          if [ "$SIGNING_ENABLED" = "true" ]; then
+            codesign --verify --strict --verbose=2 "$bundle"
+            codesign -d --verbose=4 "$bundle" 2>&1 | sed -n 's/^Authority=/  /p' || true
+          else
+            echo "unsigned PR build: codesign verification skipped by design"
+          fi
+
+      - name: Remove signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/amfi-signing"
+
+      - name: Upload graphics artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: 7430-graphics
+          path: out/graphics/**
+          if-no-files-found: error
+          retention-days: 30

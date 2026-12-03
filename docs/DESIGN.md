@@ -78,7 +78,7 @@ comes from S0ixStandby; see [NOTICE](../NOTICE.md).
 
 ### OpenCore `ACPI > Patch` entries
 
-`scripts/04-make-efi.py` writes these raw AML byte patches; `scripts/05-verify.py`
+`scripts/05-make-efi.py` writes these raw AML byte patches; `scripts/06-verify.py`
 checks each `Find` against the local DSDT dump.
 
 | Patch | Find | Count |
@@ -236,26 +236,42 @@ that reports `CCS` is the one in use.
 `src/patches/whateverxe/`. The `power` patches make `-wex-s0-csb-resync` real.
 The `display` patches add the internal panel's eDP link handling. The
 `graphics` patches add opt-in Tiger Lake GPU-reset recovery (`-wex-tgl-gpurec`,
-`-wex-tgl-gpurec-halt`, `-wex-tgl-stampfix`). The `media` patches add the VA
-plug-in null-slot guard (`-wex-va-nullguard`). The signed WhateverXe-Graphics
-package provides `AppleIntelTGLGraphics.kext`,
+`-wex-tgl-gpurec-halt`, `-wex-tgl-stampfix`), the submit/IRQ hot-path
+(per-submit telemetry off unless `-wex-diag`, cached boot flags, GSYNC steady
+state), the bounded context-teardown barrier, and the flush-notify re-check
+(`-wex-fence-kick`). The `media` patches add the VA plug-in null-slot guard
+(`-wex-va-nullguard`). The signed WhateverXe-Graphics package provides `AppleIntelTGLGraphics.kext`,
 `AppleIntelTGLGraphicsFramebuffer.kext` and `AppleIntelTGLCompat.kext`; it is
 installed inside macOS, not in the EFI.
 
-The 7430's mobile TGL framebuffer takes WEX's Display13 path
-(`processDisplay13Framebuffer`), not `processKextFull`. On 0.8.7 that path
-skipped `xelpInstallHostRPS`, the host replacement for GuC frequency control
-when `-disablegfxfirmware` is set. The result was no `TGLHostRPSReady`, no
-`TGLPowerSample`, `GPU Busy 0%`, and WindowServer/Electron compositing on the
-CPU at 50-180%, which reads as system-wide sluggishness. The `graphics` series
-installs the same host RPS callback on the Display13 path. Verify
-`TGLHostRPSReady = Yes` and non-zero GPU busy under a moving window.
+`-disablegfxfirmware` is required on this GPU, not optional: with firmware
+loading enabled, the driver reports `Failed to load graphics firmware binary,
+STATUS = 0x830000EC`, leaves the firmware version at `0.0.0.0`, and
+`IntelAccelerator` never probes (the display falls back to
+`IONDRVFramebuffer` with 7 MB and swapped colors). This is the same failure
+reported upstream for the Latitude 7430's `0x46A8` in WhateverXe #64 and for
+TGL in #48; it is still open. The flag makes the driver use its supported
+host-side scheduler fallback instead.
 
-The signed `impostor.dylib` in the Graphics package also runs `dladdr` on
-every Metal render pass (`IGRenderPass::initWithDescriptor`), which
-`sample`s as `dyld3::MachOLoaded::findClosestSymbol`. That is a second,
-smaller CPU cost in WindowServer and every GPU process; it needs a
-Graphics-package rebuild, so it is not part of the kext series yet.
+The 7430's mobile TGL framebuffer takes WEX's Display13 path
+(`processDisplay13Framebuffer`), not `processKextFull`. Because mobile
+ADL/RPL sets `adlnNativeRequested`, that path already installs
+`xelpInstallHostRPS` and publishes `N97HostRPSReady = Yes`; on this machine
+the host RPS answer is RP0, not a missing clock. `TGLHostRPSReady` is only
+the name used by the other TGL path, so its absence is not evidence of a
+missing hook. The `graphics/12` patch is a fallback for any Display13 path
+where `adlnNativeRequested` is false, not the fix for the 7430.
+
+The measured cost on this machine is the signed `impostor.dylib` in the
+Graphics package: it runs `dladdr` on every Metal render pass
+(`IGRenderPass::initWithDescriptor`), which `sample`s as
+`dyld3::MachOLoaded::findClosestSymbol`. Upstream #147 measures it at about
+a fifth of WindowServer's active CPU time. `scripts/03-build-graphics.py`
+patches `impostor.dylib` in place: it forces the MTLDriver branch in `_render`
+and `_renderPass` and NOPs the `dladdr`/`strlen`/`strcmp` sequence, keeping the
+native call, descriptor/TLS copy and `0xd0` fixup. The bundle is re-sealed and
+signed, so it ships through the separate `build-graphics` workflow rather than
+the kext series.
 
 The 7430's internal eDP panel (a Sharp `LQ140M1` on this unit) is an eDP 1.4
 **optional-link-rate** sink:
@@ -397,7 +413,7 @@ jump came from SMCDellDDV's shared workloop and is fixed in SMCDellDDV 1.0.5
 
 ## Configuration
 
-`scripts/04-make-efi.py` generates `out/EFI/EFI/OC/config.plist` from
+`scripts/05-make-efi.py` generates `out/EFI/EFI/OC/config.plist` from
 `config/config.template.plist` and the values below. The template is the Dell
 preset from Aniket601/Universal-AlderLake-IrisXe (BSD-3-Clause).
 
@@ -408,6 +424,7 @@ npci=0x2000
 -allow3d -disablegfxfirmware -igfxdvmt
 -wex-s0-csb-resync -s0ixnogpureset
 -wex-tgl-gpurec -wex-tgl-gpurec-halt -wex-tgl-stampfix -wex-va-nullguard
+-wex-fence-kick
 -s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm -s0ixpwrbtnwake -s0ixrefclk -s0ixd3
 -itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff -btleadvnodupfilter
 -itlwmwpa3 -btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2
@@ -425,6 +442,7 @@ npci=0x2000
 | `-wex-tgl-gpurec-halt` | halt the sibling render engine before the shared GDRST, then resume it, matching the hardware reset sequence |
 | `-wex-tgl-stampfix` | complete a stamp that never retires on an otherwise idle engine, so a hung client gets an error instead of freezing the system |
 | `-wex-va-nullguard` | skip empty renderer slots in the VA plug-in instead of dereferencing them |
+| `-wex-fence-kick` | re-check a missed flush-notify after 200 µs, so fence completion does not wait for the 100 ms timer |
 | `-s0ixhdapm` | HDA clock gating during Deep Idle (ADL-P tested, audio returns) |
 | `-s0ixishpm` | ISH power-gates itself; the 7430's ISH is `51fc`, a known ID |
 | `-s0ixl12` | PCI-PM L1.2 on root-port links, so an idle NVMe does not hold PC3 |
@@ -444,6 +462,8 @@ npci=0x2000
 
 The ALC289 layout is set in `DeviceProperties`, not in `boot-args`; see
 [Audio](#audio).
+
+`-wex-diag` enables the per-submit WEX telemetry; it is off by default and only for one-boot debugging. `-wex-no-teardown-drain` opts out of the bounded context-teardown barrier; both are diagnostic-only.
 
 The eDP optional-rate path is the default and needs no argument. `-wex-edp-keep`
 is a one-boot mode for a panel that will not retrain; it needs
@@ -521,11 +541,11 @@ require. Do **not** use AMFIPass; keep AMFI enabled.
 ### SMBIOS
 
 `MacBookPro16,2`. Generate your own serials with GenSMBIOS and never commit
-`config.plist`. `scripts/00-personalize.py` stores them in
-`local/smbios.env` (0600, gitignored) and can build the EFI in one
-step; `04-make-efi.py` also accepts `--smbios-file`, `--serial/--mlb/--uuid/--rom`
+`config.plist`. `scripts/04-personalize.py` stores them in
+`local/smbios.env` (0600, gitignored); `scripts/05-make-efi.py` reads that
+file automatically and also accepts `--smbios-file`, `--serial/--mlb/--uuid/--rom`
 or the `SMBIOS_*` environment variables. `ROM` is the AX211 MAC address,
-which `00-personalize.py` reads automatically.
+which `04-personalize.py` reads automatically.
 
 ### Kext order
 

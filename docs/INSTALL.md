@@ -9,7 +9,7 @@ choice is in [DESIGN](DESIGN.md).
 | Stage | Needs |
 |---|---|
 | Fetch and assemble | `git`, `python3` (stdlib only), network access |
-| ACPI | `iasl` from [acpica](https://www.acpica.org/): `sudo pacman -S acpica`, `brew install acpica`, or your distro's package |
+| ACPI | `iasl` from [acpica](https://www.acpica.org/): `sudo port install acpica` (MacPorts, project default); alternatives: `sudo pacman -S acpica` on Arch, or your distro's package |
 | Kext build | macOS with Xcode command-line tools (`xcodebuild`, `xcrun`) |
 | Flashing | a 200 MB+ FAT32 USB stick |
 
@@ -19,7 +19,7 @@ macOS-only. CI does the same steps on `macos-26-intel`.
 ## 1. Fetch dependencies
 
 ```sh
-./scripts/01-fetch-deps.py
+./scripts/00-fetch-deps.py
 ```
 
 This clones every source tree into `vendor/`, moves each one to the tip of its
@@ -31,7 +31,7 @@ into each consumer, downloads the pinned release binaries into
 Use the locked commits instead (what CI does):
 
 ```sh
-./scripts/01-fetch-deps.py --pinned
+./scripts/00-fetch-deps.py --pinned
 ```
 
 `--only NAME` limits source work to one repository, and `--force`
@@ -40,19 +40,19 @@ re-downloads the release binaries.
 ## 2. Compile the ACPI pack
 
 ```sh
-./scripts/02-build-acpi.py
+./scripts/01-build-acpi.py
 ```
 
 Output: `out/acpi/*.aml`, assembled from `src/acpi/*.dsl`. `--check`
 compiles to a temporary directory; `--clean` removes `out/acpi` first.
-`scripts/05-verify.py` re-checks that every OpenCore rename still matches
+`scripts/06-verify.py` re-checks that every OpenCore rename still matches
 exactly once in your local DSDT dump (`local/dsdt.dat`). After a BIOS update,
 re-dump the DSDT and re-run verify.
 
 ## 3. Build the kexts (macOS)
 
 ```sh
-./scripts/03-build-kexts.py
+./scripts/02-build-kexts.py
 ```
 
 Builds every kext from the pinned source commit. `--only NAME` builds one
@@ -82,46 +82,74 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `USBToolBox.kext` | USBToolBox/kext | + built `UTBDefault` |
 | `xe-toque.app` | JulioNectar/XPS13Plus | touchscreen gestures (userspace) |
 
-`04-make-efi.py` only looks in `out/kexts/`;
+`05-make-efi.py` only looks in `out/kexts/`;
 if a kext is missing, the build failed. Only OpenCore and
 the WhateverXe-Graphics package are release binaries.
 
-## 4. Generate SMBIOS and assemble the EFI
+## 4. Build and sign the Graphics payload (macOS)
+
+```sh
+./scripts/03-build-graphics.py
+```
+
+This extracts the pinned WhateverXe Graphics package, patches the Tahoe
+`impostor.dylib` to remove the per-render-pass `dladdr` caller check, signs the
+Metal driver bundle with the AMFI anchor, and writes `out/graphics/`:
+
+- `AppleIntelTGLGraphicsMTLDriver.bundle`
+- `install.py`
+- `SHA256SUMS`
+
+The default signer is `/usr/bin/codesign` with a temporary keychain. It needs
+`--ca-cert` and `--ca-key` (or `GRAPHICS_CA_CERT` / `GRAPHICS_CA_KEY`).
+`--unsigned` produces a PR-validation bundle that AMFI will reject. Install
+the signed bundle on the target macOS with:
+
+```sh
+sudo out/graphics/install.py
+```
+
+A future WhateverXe Graphics update replaces the bundle; rerun the script after
+the update.
+
+## 5. Generate SMBIOS and assemble the EFI
 
 Do **not** commit real serials. Generate them once with
 [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) for `MacBookPro16,2`, then
 store them in the ignored `local/` directory and build:
 
 ```sh
-./scripts/00-personalize.py \
+./scripts/04-personalize.py \
   --serial C02XXXXXXXXX \
-  --mlb C02XXXXXXXXXXXXXXX \
-  --apply
+  --mlb C02XXXXXXXXXXXXXXX
+
+./scripts/05-make-efi.py
 ```
 
-`00-personalize.py` validates the lengths, generates `SystemUUID` with
+`04-personalize.py` validates the lengths, generates `SystemUUID` with
 `uuid.uuid4()` and derives `ROM` from the AX211 MAC address when they are
-omitted, and writes `local/smbios.env` (0600, gitignored). It builds
-the EFI by default; `--no-apply` skips that, `--show` prints what is stored,
-`--file PATH` changes the location, and `--force` overwrites an existing file.
+omitted, and writes `local/smbios.env` (0600, gitignored). `--show` prints
+what is stored, `--file PATH` changes the location, and `--force` overwrites
+an existing file. It does not build the EFI; `05-make-efi.py` reads
+`local/smbios.env` automatically.
 
 Check the serial at [checkcoverage.apple.com](https://checkcoverage.apple.com).
 A generated serial must come back **invalid**; if it belongs to a real Mac,
 generate another one. Never commit or upload a `config.plist` containing it.
 
-`04-make-efi.py` also accepts `--smbios-file PATH`, the `SMBIOS_*` environment
+`05-make-efi.py` also accepts `--smbios-file PATH`, the `SMBIOS_*` environment
 variables and `--out DIR`. Output is `out/EFI/` (the ESP root) plus
 `out/EFI.sha256`.
 
 ```sh
-./scripts/05-verify.py
+./scripts/06-verify.py
 ```
 
-`05-verify.py` returns 0 on success, 1 on a real failure, and 2 when only the
+`06-verify.py` returns 0 on success, 1 on a real failure, and 2 when only the
 placeholder SMBIOS serial is outstanding. `--strict` turns that placeholder
 warning into a failure. The CI step accepts 2 explicitly.
 
-## 5. Flash and boot
+## 6. Flash and boot
 
 1. Format the USB stick as **FAT32** with an `EFI` partition.
 2. Copy `out/EFI/EFI` to the root of the stick, so the layout is
@@ -146,7 +174,7 @@ warning into a failure. The CI step accepts 2 explicitly.
    kernel panic with dead keyboard and trackpad. Do not run a repairing
    `fsck` on it while Linux and macOS both depend on it.
 
-## 6. Post-install
+## 7. Post-install
 
 ### Graphics payloads
 
@@ -154,7 +182,7 @@ The EFI only contains `WhateverXe.kext` + AMFIAnchor. The signed graphics
 payloads are installed **inside macOS**:
 
 1. Boot Tahoe with `csr-active-config=0x803` (already set).
-2. Open the pinned package that `01-fetch-deps.py` downloaded:
+2. Open the pinned package that `00-fetch-deps.py` downloaded:
 
    ```sh
    open vendor/releases/whateverxe-graphics/payload/WhateverXe-Graphics-0.4.6.pkg
@@ -163,7 +191,16 @@ payloads are installed **inside macOS**:
    `AutoPkg-Assets.pkg` is in the same directory for fresh installs; that path
    also needs `AutoPkgInstaller.kext` 1.0.4 in the EFI,
    `csr-active-config=0xA03` and `-autopkgbeta`.
-3. Reboot and confirm the driver loaded:
+3. Install the patched, signed Metal bundle built in step 4:
+
+   ```sh
+   sudo out/graphics/install.py
+   ```
+
+   This replaces `AppleIntelTGLGraphicsMTLDriver.bundle` with the patched
+   `impostor.dylib` and re-seals it. Rerun `03-build-graphics.py` after any
+   WhateverXe Graphics update.
+4. Reboot and confirm the driver loaded:
 
    ```sh
    kmutil showloaded | grep -i TGL
@@ -228,15 +265,16 @@ sudo pmset -a disablesleep 1
 Details and the required BIOS settings are in
 [DESIGN](DESIGN.md#sleep-s0ix--deep-idle) and [BIOS](BIOS.md).
 
-## 7. Use the CI artifact
+## 8. Use the CI artifact
 
-`.github/workflows/build-kexts.yml` runs the same steps on `macos-26-intel`
-and uploads two artifacts:
+`.github/workflows/build-kexts.yml` and `build-graphics.yml` run the same
+steps on `macos-26-intel` and upload:
 
 | Artifact | Contents |
 |---|---|
 | `7430-EFI` | a complete `EFI/` tree, custom kexts already inside |
 | `7430-custom-kexts` | the kexts we compile, plus `xe-toque.app` |
+| `7430-graphics` | the patched, signed Metal driver bundle and `install.py` |
 
 ```sh
 gh run list --workflow build-kexts --limit 1

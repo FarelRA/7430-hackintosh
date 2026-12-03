@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile the SSDT sources in src/acpi into out/acpi/*.aml.
 
-Run after fetching acpica (`iasl`); 04-make-efi.py consumes the output.
+Run after fetching acpica (`iasl`); 05-make-efi.py consumes the output.
 """
 from __future__ import annotations
 

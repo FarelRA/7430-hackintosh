@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Store this machine's SMBIOS values outside the repo and build the EFI.
+"""Store this machine's SMBIOS values outside the repo.
 
+Writes local/smbios.env; run ./scripts/05-make-efi.py to assemble the EFI.
 The file is gitignored and 0600, so a serial can never be committed or
 uploaded by accident.
 """

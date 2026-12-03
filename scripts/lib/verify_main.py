@@ -1,4 +1,4 @@
-"""CLI orchestration for scripts/05-verify.py."""
+"""CLI orchestration for scripts/06-verify.py."""
 from __future__ import annotations
 
 import argparse
@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .paths import ROOT
 from .verify_acpi import check_acpi_renames
+from .verify_amfi import check_amfi_anchor
 from .verify_config import CFG, check_config
 from .verify_layout import check_layout
 
@@ -42,7 +43,7 @@ def main(description: str) -> int:
     print("== ACPI sources ==")
     if shutil.which("iasl"):
         result = subprocess.run(
-            [sys.executable, str(SCRIPT_DIR / "02-build-acpi.py")],
+            [sys.executable, str(SCRIPT_DIR / "01-build-acpi.py")],
             stdout=subprocess.DEVNULL,
             check=False,
         )
@@ -70,7 +71,11 @@ def main(description: str) -> int:
             if args.strict:
                 fail = True
     else:
-        note("config.plist not generated; run scripts/04-make-efi.py")
+        note("config.plist not generated; run scripts/05-make-efi.py")
+
+    print("== AMFI anchor ==")
+    if check_amfi_anchor() != 0:
+        fail = True
 
     print("== EFI layout ==")
     for passed, message in check_layout(ROOT / "out" / "EFI"):

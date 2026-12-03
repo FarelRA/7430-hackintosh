@@ -1,4 +1,4 @@
-"""config.plist construction and helpers for scripts/04-make-efi.py."""
+"""config.plist construction and helpers for scripts/05-make-efi.py."""
 from __future__ import annotations
 
 import hashlib
@@ -130,7 +130,7 @@ def apply_config(
         "-allow3d -disablegfxfirmware -igfxdvmt "
         "-wex-s0-csb-resync -s0ixnogpureset "
         "-wex-tgl-gpurec -wex-tgl-gpurec-halt -wex-tgl-stampfix "
-        "-wex-va-nullguard "
+        "-wex-va-nullguard -wex-fence-kick "
         "-s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm "
         "-s0ixpwrbtnwake -s0ixrefclk -s0ixd3 "
         "-itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff "

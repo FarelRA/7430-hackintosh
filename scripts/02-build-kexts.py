@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build every EFI kext from the pinned source commits in deps/sources.lock.
 
-macOS only (needs xcodebuild/xcrun); run after ./scripts/01-fetch-deps.py.
+macOS only (needs xcodebuild/xcrun); run after ./scripts/00-fetch-deps.py.
 Every kext is built here: a failed build leaves out/kexts incomplete on purpose.
 """
 from __future__ import annotations

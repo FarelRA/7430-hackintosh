@@ -1,0 +1,247 @@
+diff --git a/WhateverXe/kern_tgl_context_teardown.hpp b/WhateverXe/kern_tgl_context_teardown.hpp
+new file mode 100644
+index 0000000..a81d73f
+--- /dev/null
++++ b/WhateverXe/kern_tgl_context_teardown.hpp
+@@ -0,0 +1,86 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Gen12 context/task teardown drain barrier (WhateverXe #62 / #137).
++// Waits (bounded to 50 ms) for in-flight post-sync writes (MI_FLUSH_DW / PIPE_CONTROL)
++// to quiesce before IGHardwareContext::free or IGAccelTask::free releases GPU mappings,
++// preventing WebRTC/media teardown GPU reset loops.
++#ifndef kern_tgl_context_teardown_hpp
++#define kern_tgl_context_teardown_hpp
++
++#include <stddef.h>
++#include <stdint.h>
++
++#ifdef KERNEL
++#include <IOKit/IOLib.h>
++#else
++#include <chrono>
++#include <thread>
++inline void tglTeardownDelayUs(unsigned us) {
++	std::this_thread::sleep_for(std::chrono::microseconds(us));
++}
++#endif
++
++namespace TGLContextTeardown {
++
++constexpr size_t kIsGpuIdleSlot     = 0x160 / sizeof(uintptr_t);
++constexpr size_t kIsContextIdleSlot = 0x168 / sizeof(uintptr_t);
++constexpr unsigned kMaxPolls        = 500;
++constexpr unsigned kPollDelayUs     = 100;
++
++struct Counters {
++	uint32_t contextFrees {};
++	uint32_t contextWaits {};
++	uint32_t contextDrained {};
++	uint32_t taskFrees {};
++	uint32_t taskWaits {};
++	uint32_t taskDrained {};
++};
++
++inline void delayUs(unsigned us) {
++#ifdef KERNEL
++	IODelay(us);
++#else
++	tglTeardownDelayUs(us);
++#endif
++}
++
++inline void drainContext(void *context, void *scheduler, Counters &counters) {
++	if (!context || !scheduler) return;
++	__atomic_fetch_add(&counters.contextFrees, 1U, __ATOMIC_RELAXED);
++	auto *vtable = *reinterpret_cast<uintptr_t *const *>(scheduler);
++	if (!vtable) return;
++	auto isIdle = reinterpret_cast<bool (*)(void *, void *)>(vtable[kIsContextIdleSlot]);
++	if (!isIdle) return;
++	if (!isIdle(scheduler, context)) {
++		__atomic_fetch_add(&counters.contextWaits, 1U, __ATOMIC_RELAXED);
++		for (unsigned i = 0; i < kMaxPolls; ++i) {
++			delayUs(kPollDelayUs);
++			if (isIdle(scheduler, context)) {
++				__atomic_fetch_add(&counters.contextDrained, 1U, __ATOMIC_RELAXED);
++				break;
++			}
++		}
++	}
++}
++
++inline void drainTask(void *task, void *scheduler, Counters &counters) {
++	if (!task || !scheduler) return;
++	__atomic_fetch_add(&counters.taskFrees, 1U, __ATOMIC_RELAXED);
++	auto *vtable = *reinterpret_cast<uintptr_t *const *>(scheduler);
++	if (!vtable) return;
++	auto isGpuIdle = reinterpret_cast<bool (*)(void *)>(vtable[kIsGpuIdleSlot]);
++	if (!isGpuIdle) return;
++	if (!isGpuIdle(scheduler)) {
++		__atomic_fetch_add(&counters.taskWaits, 1U, __ATOMIC_RELAXED);
++		for (unsigned i = 0; i < kMaxPolls; ++i) {
++			delayUs(kPollDelayUs);
++			if (isGpuIdle(scheduler)) {
++				__atomic_fetch_add(&counters.taskDrained, 1U, __ATOMIC_RELAXED);
++				break;
++			}
++		}
++	}
++}
++
++} // namespace TGLContextTeardown
++
++#endif // kern_tgl_context_teardown_hpp
+diff --git a/WhateverXe/kern_tgl_csb.hpp b/WhateverXe/kern_tgl_csb.hpp
+index ef7bf53..c519ca4 100644
+--- a/WhateverXe/kern_tgl_csb.hpp
++++ b/WhateverXe/kern_tgl_csb.hpp
+@@ -202,6 +202,23 @@ inline bool nativeSemaphoreWait(const Event &event) {
+ 		(event.kind == Kind::ActiveToIdleWait || event.kind == Kind::ElementWait);
+ }
+ 
++// WhateverXe #213 / #262: Gen12 hardware can emit a duplicate same-context,
++// same-counter completion entry (e.g. 0x0005000000050000) with newQueue=0,
++// detail=0, waitDetail=0 right before the real ActiveToIdleComplete entry.
++// Keep classify() strictly faithful to PRM cases 1..10 (Kind::Invalid), and
++// let the CSB consumer safely skip this benign repeat instead of panicking.
++inline bool isBenignSameContextRepeat(const Event &event) {
++	return event.kind == Kind::Invalid &&
++		event.raw != 0ULL &&
++		event.raw != Sentinel &&
++		!event.newQueue &&
++		!event.away.idle() &&
++		event.away.id != 0 &&
++		event.away == event.to &&
++		event.detail == 0 &&
++		event.waitDetail == 0;
++}
++
+ inline Handler handlerFor(const Event &event) {
+ 	switch (event.kind) {
+ 		case Kind::IdleToActive: return Handler::IdleToActive;
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index 59ef252..d00d8d2 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -134,6 +134,7 @@ void endTGLBootMode(void *path) {
+ #include "kern_tgl_gpurec.hpp"
+ #include "kern_tgl_nomc.hpp"
+ #include "kern_tgl_aux_call.hpp"
++#include "kern_tgl_context_teardown.hpp"
+ #include "kern_xelp_video_irq.hpp"
+ 
+ #include <Headers/kern_api.hpp>
+@@ -413,6 +414,47 @@ void XE::wrapTGLRecovery(void *channel) {
+ 	__atomic_fetch_add(&tglRecoveryReturns,1,__ATOMIC_RELEASE);
+ }
+ 
++namespace {
++static TGLContextTeardown::Counters tglContextTeardownCounters {};
++static uint32_t tglCSBSameCtxSkips {};
++static bool tglContextTeardownSerialize(void *,void *,OSSerialize *serializer) {
++	uint32_t out[8] {62};
++	out[1]=__atomic_load_n(&tglContextTeardownCounters.contextFrees,__ATOMIC_RELAXED);
++	out[2]=__atomic_load_n(&tglContextTeardownCounters.contextWaits,__ATOMIC_RELAXED);
++	out[3]=__atomic_load_n(&tglContextTeardownCounters.contextDrained,__ATOMIC_RELAXED);
++	out[4]=__atomic_load_n(&tglContextTeardownCounters.taskFrees,__ATOMIC_RELAXED);
++	out[5]=__atomic_load_n(&tglContextTeardownCounters.taskWaits,__ATOMIC_RELAXED);
++	out[6]=__atomic_load_n(&tglContextTeardownCounters.taskDrained,__ATOMIC_RELAXED);
++	out[7]=__atomic_load_n(&tglCSBSameCtxSkips,__ATOMIC_RELAXED);
++	auto data=OSData::withBytes(out,sizeof(out));if(!data)return false;
++	const bool ok=data->serialize(serializer);data->release();return ok;
++}
++}
++
++void XE::wrapTGLContextFree(void *context) {
++	if (context) {
++		auto *c=static_cast<uint8_t *>(context);
++		auto *owner=*reinterpret_cast<uint8_t **>(c+0x50);
++		if (owner) {
++			auto *scheduler=*reinterpret_cast<uint8_t **>(owner+0x1250);
++			TGLContextTeardown::drainContext(context,scheduler,tglContextTeardownCounters);
++		}
++	}
++	FunctionCast(wrapTGLContextFree,callbackXE->orgTGLContextFree)(context);
++}
++
++void XE::wrapTGLTaskFree(void *task) {
++	if (task) {
++		auto *t=static_cast<uint8_t *>(task);
++		auto *owner=*reinterpret_cast<uint8_t **>(t+0x10);
++		if (owner) {
++			auto *scheduler=*reinterpret_cast<uint8_t **>(owner+0x1250);
++			TGLContextTeardown::drainTask(task,scheduler,tglContextTeardownCounters);
++		}
++	}
++	FunctionCast(wrapTGLTaskFree,callbackXE->orgTGLTaskFree)(task);
++}
++
+ // Native reset has already asserted its domain and saved the context here.
+ // Preserve its register restore/replay path on success and its false return /
+ // forcewake release path on failure. Neither branch touches completion stamps.
+@@ -13020,6 +13062,36 @@ bool XE::processTGLAccelerator(KernelPatcher &patcher, size_t index, mach_vm_add
+ 				urbReady=patcher.getError()==KernelPatcher::Error::NoError && !memcmp(urbSite,urbReplacement,sizeof(urbFind));
+ 			}
+ 			IORegistryEntry::getRegistryRoot()->setProperty("TGLURBBankTopologyReady",urbReady);
++			// Gen12 context/task teardown drain barrier (#62 / #137): prevents WebRTC/media
++			// teardown GPU reset loops when post-sync writes are still in flight.
++			if (!checkKernelArgument("-wex-no-teardown-drain")) {
++				bool teardownReady=false;
++				const auto vtSched=patcher.solveSymbol<mach_vm_address_t>(index,"__ZTV12IGScheduler5",address,size);
++				const auto fnGpuIdle=patcher.solveSymbol<mach_vm_address_t>(index,"__ZNK12IGScheduler59isGpuIdleEv",address,size);
++				const auto fnCtxIdle=patcher.solveSymbol<mach_vm_address_t>(index,"__ZNK12IGScheduler513isContextIdleEPK17IGHardwareContext",address,size);
++				patcher.clearError();
++				if (vtSched && fnGpuIdle && fnCtxIdle) {
++					const auto *vt=reinterpret_cast<const mach_vm_address_t *>(vtSched+0x10);
++					if (vt[TGLContextTeardown::kIsGpuIdleSlot]==fnGpuIdle &&
++					    vt[TGLContextTeardown::kIsContextIdleSlot]==fnCtxIdle) {
++						KernelPatcher::RouteRequest tdRoutes[] {
++							{"__ZN17IGHardwareContext4freeEv",wrapTGLContextFree,orgTGLContextFree},
++							{"__ZN11IGAccelTask4freeEv",wrapTGLTaskFree,orgTGLTaskFree},
++						};
++						teardownReady=patcher.routeMultiple(index,tdRoutes,arrsize(tdRoutes),address,size) &&
++							patcher.getError()==KernelPatcher::Error::NoError;
++						patcher.clearError();
++					}
++				}
++				IORegistryEntry::getRegistryRoot()->setProperty("TGLContextTeardownBarrierReady",teardownReady);
++				if (teardownReady) {
++					if (auto *live=OSSerializer::forTarget(nullptr,tglContextTeardownSerialize)) {
++						IORegistryEntry::getRegistryRoot()->setProperty("TGLContextTeardownBarrierLive",live);
++						live->release();
++					}
++				}
++				patcher.clearError();
++			}
+             // getGPUInfo enumerates physical engines from 0x9140. Keep its mask
+             // and descriptors. Select that same engine for the startup context
+             // and for each media client's ring before native FIFO allocation.
+@@ -17852,7 +17924,14 @@ void XE::wrapTGLCSBProcess(void *streamer,uint32_t flags) {
+    case TGLCSB::Handler::NewQueue: handler=1;break;
+    case TGLCSB::Handler::ElementSwitch: handler=2;break;
+    case TGLCSB::Handler::ActiveToIdle: handler=3;break;
+-   default: return false;
++   default:
++    // #213 / #262: skip benign duplicate same-context completion entry instead of panicking.
++    if (TGLCSB::isBenignSameContextRepeat(event)) {
++     __atomic_fetch_add(&tglCSBSameCtxSkips,1U,__ATOMIC_RELAXED);
++     ++engine.consumed;
++     return true;
++    }
++    return false;
+   }
+   // Original validators still run inside handlers. No manufactured legacy
+   // flags, forced bank promotion, or pretend completion for unsupported waits.
+diff --git a/WhateverXe/kern_xe.hpp b/WhateverXe/kern_xe.hpp
+index 5c61dc3..1eae3f3 100644
+--- a/WhateverXe/kern_xe.hpp
++++ b/WhateverXe/kern_xe.hpp
+@@ -924,6 +924,9 @@ private:
+ 	static void wrapTGLHangRingDump(void *ring, void *registers);
+ 	mach_vm_address_t orgTGLRecovery {};
+ 	static void wrapTGLRecovery(void *channel);
++	mach_vm_address_t orgTGLContextFree {}, orgTGLTaskFree {};
++	static void wrapTGLContextFree(void *context);
++	static void wrapTGLTaskFree(void *task);
+ 	static void wrapTGLFastCopy(void *context, void *params, const void *rects, void *workarounds);
+ 	mach_vm_address_t orgTGLHostSubmit {}, orgTGLHostWait {}, orgTGLHostCSB {}, orgTGLHostCSBPanic {}, orgTGLHostCSBIDPanic {};
+ 	mach_vm_address_t orgTGLHostIRQEnable {}, orgTGLHostIRQClassEnable {}, orgTGLHostIRQClassDisable {};

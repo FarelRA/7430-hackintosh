@@ -1,4 +1,4 @@
-"""CLI orchestration for scripts/01-fetch-deps.py."""
+"""CLI orchestration for scripts/00-fetch-deps.py."""
 from __future__ import annotations
 
 import argparse

@@ -11,3 +11,6 @@ media/09-va-null-slot-guard.patch
 runtime/10-page-in-patcher.patch
 media/11-va-runtime-guards.patch
 graphics/12-display13-host-rps.patch
+graphics/13-submit-irq-hotpath.patch
+graphics/14-csb12-teardown.patch
+graphics/15-tgl-fence-kick.patch

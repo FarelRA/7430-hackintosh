@@ -1,4 +1,4 @@
-"""Build order, cleanup and CLI for scripts/03-build-kexts.py."""
+"""Build order, cleanup and CLI for scripts/02-build-kexts.py."""
 from __future__ import annotations
 
 import argparse

@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Scaffold only: scripts/04-make-efi.py fills ACPI, Kernel/Add,
+	<!-- Scaffold only: scripts/05-make-efi.py fills ACPI, Kernel/Add,
 	     DeviceProperties, NVRAM and the UEFI driver list. -->
 	<key>ACPI</key>
 	<dict>
@@ -361,6 +361,8 @@
 				<data>
 				4g==
 				</data>
+				<key>boot-args</key>
+				<string>npci=0x2000 -allow3d -disablegfxfirmware -igfxdvmt -wex-s0-csb-resync -s0ixnogpureset -wex-tgl-gpurec -wex-tgl-gpurec-halt -wex-tgl-stampfix -wex-va-nullguard -wex-fence-kick -s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm -s0ixpwrbtnwake -s0ixrefclk -s0ixd3 -itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff -btleadvnodupfilter -itlwmwpa3 -btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2 alcverbs=1 shda-lang=en</string>
 				<key>bluetoothExternalDongleFailed</key>
 				<data>
 				AA==

@@ -1,4 +1,4 @@
-"""ACPI rename checks for scripts/05-verify.py."""
+"""ACPI rename checks for scripts/06-verify.py."""
 from __future__ import annotations
 
 from pathlib import Path

@@ -31,14 +31,15 @@ model-specific ACPI, audio and USB data.
 ## Status
 
 The EFI builds end-to-end in CI on `macos-26-intel`: every SSDT compiles,
-every kext builds from its pinned source commit, and `05-verify.py` passes.
-The same EFI boots the Tahoe 26.7.1 Recovery environment from USB.
+every kext builds from its pinned source commit, and `06-verify.py` passes.
+The userspace Graphics payload is patched, re-sealed and signed by
+`build-graphics.yml`. The same EFI boots the Tahoe 26.7.1 Recovery environment from USB.
 
 | Subsystem | Expected | Validation |
 |---|---|---|
-| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes | **Verified in CI** |
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `06-verify.py` passes | **Verified in CI** |
 | OpenCore boot | picker appears, recovery starts, ACPI loads without `AE_ALREADY_EXISTS` | **Verified in Recovery** |
-| Graphics / Metal | Iris Xe accelerated, Metal supported | Needs the post-install WhateverXe-Graphics package |
+| Graphics / Metal | Iris Xe accelerated, Metal supported | Patched and signed in CI; needs installed macOS for runtime validation |
 | Internal display / brightness | 1920×1080 eDP 1.4 optional-rate panel, PNLF + BrightnessKeys | Panel runs on the firmware framebuffer; the WEX eDP path handles the handover once the framebuffer loads |
 | Audio | speakers, headphone jack, internal/headset mic | Needs installed macOS |
 | Trackpad | ALPS pointer, tap, gestures | **Verified in Recovery** |
@@ -95,23 +96,28 @@ downloaded binaries.
 
 ```sh
 # 1. fetch sources (latest by default) + release binaries
-./scripts/01-fetch-deps.py
+./scripts/00-fetch-deps.py
 
 # 2. compile the SSDTs (needs iasl)
-./scripts/02-build-acpi.py
+./scripts/01-build-acpi.py
 
 # 3. build the custom kexts and tools (macOS only; CI does this too)
-./scripts/03-build-kexts.py
+./scripts/02-build-kexts.py
 
-# 4. store SMBIOS in local/, assemble out/EFI, verify
-./scripts/00-personalize.py \
+# 4. patch and sign the macOS Graphics payload (macOS only; CI does this too)
+./scripts/03-build-graphics.py
+
+# 5. store SMBIOS in local/ (writes local/smbios.env)
+./scripts/04-personalize.py \
   --serial C02XXXXXXXXX \
-  --mlb C02XXXXXXXXXXXXXXX \
-  --apply
-./scripts/05-verify.py
+  --mlb C02XXXXXXXXXXXXXXX
+
+# 6. assemble out/EFI, verify
+./scripts/05-make-efi.py
+./scripts/06-verify.py
 ```
 
-`05-verify.py` exits 2 when only the placeholder SMBIOS serial is outstanding;
+`06-verify.py` exits 2 when only the placeholder SMBIOS serial is outstanding;
 that is expected before you personalize. Then copy `out/EFI/EFI` to a FAT32
 stick and boot it. Full steps, the macOS-side Graphics package, SimpleHDA
 ordering, flashing and post-install are in
@@ -123,15 +129,15 @@ By default every source moves to the tip of its default branch and the lock
 is rewritten. Use `--pinned` for the commits in `deps/sources.lock`:
 
 ```sh
-./scripts/01-fetch-deps.py --pinned
+./scripts/00-fetch-deps.py --pinned
 ```
 
 Rebuild after a source or lock change:
 
 ```sh
-./scripts/03-build-kexts.py     # macOS
-python3 scripts/04-make-efi.py
-./scripts/05-verify.py
+./scripts/02-build-kexts.py     # macOS
+python3 scripts/05-make-efi.py
+./scripts/06-verify.py
 ```
 
 Download the CI build instead of building locally:
@@ -150,9 +156,10 @@ The artifact carries placeholder SMBIOS values; personalize it or edit
 ```text
 src/acpi/       SSDT sources, compiled to out/acpi/*.aml
 src/patches/    <project>/<category>/ patch series
+src/graphics/   userspace impostor.dylib patch spec
 src/kexts/      kext source trees
 config/         OpenCore config template
-scripts/        00-personalize .. 05-verify
+scripts/        00-fetch-deps .. 07-test-hardware (03 = Graphics payload)
 deps/           pinned commits, release manifest and hashes
 docs/           install, testing, troubleshooting, BIOS, design, comparison
 local/          your DSDT dump + smbios.env (gitignored; only README is tracked)
@@ -168,6 +175,8 @@ machine's own inputs (DSDT dump, SMBIOS values); only its README is tracked.
 | [docs/INSTALL.md](docs/INSTALL.md) | fetch, ACPI, kext build, SMBIOS, flashing, post-install |
 | [docs/BIOS.md](docs/BIOS.md) | required firmware settings |
 | [docs/TESTING.md](docs/TESTING.md) | status table and per-subsystem checks |
+| [docs/GRAPHICS-PATCH.md](docs/GRAPHICS-PATCH.md) | userspace `impostor.dylib` patch and signing |
+| [docs/CI.md](docs/CI.md) | CI workflows, artifacts and signing secrets |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | build and runtime symptoms |
 | [docs/DESIGN.md](docs/DESIGN.md) | why this stack, ACPI, audio, USB, sleep, configuration |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | cross-check against the two published 7430 EFIs |
@@ -186,8 +195,8 @@ specific to one unit are welcome.
    ```sh
    python3 -m py_compile scripts/*.py scripts/lib/*.py \
      src/kexts/smcdellddv/build.py
-   python3 scripts/04-make-efi.py
-   ./scripts/05-verify.py
+   python3 scripts/05-make-efi.py
+   ./scripts/06-verify.py
    ```
 
 4. Never commit `vendor/`, `out/`, `local/`, or a real serial.

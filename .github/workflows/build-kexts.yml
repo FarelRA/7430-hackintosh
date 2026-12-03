@@ -3,7 +3,51 @@ name: build-kexts
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/acpi/**'
+      - 'src/kexts/**'
+      - 'src/patches/**'
+      - 'config/**'
+      - 'deps/**'
+      - 'scripts/00-fetch-deps.py'
+      - 'scripts/01-build-acpi.py'
+      - 'scripts/02-build-kexts.py'
+      - 'scripts/04-personalize.py'
+      - 'scripts/05-make-efi.py'
+      - 'scripts/06-verify.py'
+      - 'scripts/lib/acpi_build.py'
+      - 'scripts/lib/amfi_*.py'
+      - 'scripts/lib/build_*.py'
+      - 'scripts/lib/cli.py'
+      - 'scripts/lib/deps_*.py'
+      - 'scripts/lib/efi_*.py'
+      - 'scripts/lib/paths.py'
+      - 'scripts/lib/personalize.py'
+      - 'scripts/lib/verify_*.py'
+      - '.github/workflows/build-kexts.yml'
   pull_request:
+    paths:
+      - 'src/acpi/**'
+      - 'src/kexts/**'
+      - 'src/patches/**'
+      - 'config/**'
+      - 'deps/**'
+      - 'scripts/00-fetch-deps.py'
+      - 'scripts/01-build-acpi.py'
+      - 'scripts/02-build-kexts.py'
+      - 'scripts/04-personalize.py'
+      - 'scripts/05-make-efi.py'
+      - 'scripts/06-verify.py'
+      - 'scripts/lib/acpi_build.py'
+      - 'scripts/lib/amfi_*.py'
+      - 'scripts/lib/build_*.py'
+      - 'scripts/lib/cli.py'
+      - 'scripts/lib/deps_*.py'
+      - 'scripts/lib/efi_*.py'
+      - 'scripts/lib/paths.py'
+      - 'scripts/lib/personalize.py'
+      - 'scripts/lib/verify_*.py'
+      - '.github/workflows/build-kexts.yml'
   workflow_dispatch:
 
 concurrency:
@@ -12,10 +56,6 @@ concurrency:
 
 permissions:
   contents: read
-
-env:
-  HOMEBREW_NO_AUTO_UPDATE: 1
-  HOMEBREW_NO_INSTALL_CLEANUP: 1
 
 jobs:
   build:
@@ -37,13 +77,13 @@ jobs:
           restore-keys: |
             releases-${{ runner.os }}-
 
-      - name: Cache Homebrew downloads
+      - name: Cache MacPorts distfiles
         uses: actions/cache@v6
         with:
-          path: ~/Library/Caches/Homebrew
-          key: brew-${{ runner.os }}-acpica-v1
+          path: /opt/local/var/macports/distfiles
+          key: macports-${{ runner.os }}-${{ github.workflow }}-acpica-v1
           restore-keys: |
-            brew-${{ runner.os }}-
+            macports-${{ runner.os }}-${{ github.workflow }}-
 
       - name: Cache Xcode DerivedData
         uses: actions/cache@v6
@@ -61,31 +101,59 @@ jobs:
           python3 --version
 
       - name: Fetch pinned sources and releases
-        run: ./scripts/01-fetch-deps.py --pinned
+        run: ./scripts/00-fetch-deps.py --pinned
 
       - name: Install acpica
         run: |
-          brew install acpica
+          sudo port install acpica
           iasl -v
 
       - name: Compile ACPI
-        run: ./scripts/02-build-acpi.py
+        run: ./scripts/01-build-acpi.py
 
       - name: Build custom kexts and tools
-        run: ./scripts/03-build-kexts.py
+        run: ./scripts/02-build-kexts.py
 
       - name: Assemble EFI
-        run: python3 ./scripts/04-make-efi.py
+        run: python3 ./scripts/05-make-efi.py
 
       - name: Verify EFI
         # Exit 2 means only the placeholder SMBIOS serial is outstanding.
         # That is expected in CI; every other non-zero code is a failure.
         run: |
           rc=0
-          ./scripts/05-verify.py || rc=$?
+          ./scripts/06-verify.py || rc=$?
           if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
             exit "$rc"
           fi
+
+      - name: Write EFI SHA256SUMS
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp "$RUNNER_TEMP/EFI-SHA256SUMS.XXXXXX")"
+          (
+            cd out/EFI
+            find . -type f -print0 | sort -z | xargs -0 shasum -a 256
+          ) > "$tmp"
+          mv "$tmp" out/EFI/SHA256SUMS
+          (
+            cd out/EFI
+            shasum -c SHA256SUMS
+          )
+
+      - name: Write custom kexts SHA256SUMS
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp "$RUNNER_TEMP/kexts-SHA256SUMS.XXXXXX")"
+          (
+            cd out/kexts
+            find . -type f -print0 | sort -z | xargs -0 shasum -a 256
+          ) > "$tmp"
+          mv "$tmp" out/kexts/SHA256SUMS
+          (
+            cd out/kexts
+            shasum -c SHA256SUMS
+          )
 
       - name: Upload EFI
         uses: actions/upload-artifact@v7

@@ -36,7 +36,7 @@ differs from them.
 | Experimental flags | **ours** | all non-test S0ix/AirDrop experimental flags plus WPA3 on |
 | Shared-ESP safety | **theirs** | `fsck_msdos -n` + backup guidance |
 | Lid wake | ours | `LID0._PRW`; no `-s0ixecwake` |
-| SMBIOS | ours | `00-personalize.py` outside the repo |
+| SMBIOS | ours | `04-personalize.py` outside the repo |
 | DeviceProperties | merged | ours + their ISH |
 | Build | ours | source build in CI, no prebuilt kexts |
 | BIOS | copied | `docs/BIOS.md` |

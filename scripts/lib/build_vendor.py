@@ -84,7 +84,7 @@ def build_voodoops2(jobs: int) -> None:
     ps2 = DEPS / "VoodooPS2"
     source = ps2 / "VoodooPS2Controller" / "VoodooPS2Controller.cpp"
     if not source.is_file():
-        die(f"missing {source}; run 01-fetch-deps.py")
+        die(f"missing {source}; run 00-fetch-deps.py")
     ensure_lilu_dev()
     apply_series(ps2, PS2_SERIES)
     project = ps2 / "VoodooPS2Controller.xcodeproj"
@@ -139,7 +139,7 @@ def build_voodooi2c(jobs: int) -> None:
     gpio = DEPS / "VoodooI2C" / "Dependencies" / "VoodooGPIO" / "VoodooGPIO" / \
         "TigerLake-LP" / "VoodooGPIOTigerLakeLP.cpp"
     if not gpio.is_file():
-        die(f"missing {gpio}; run 01-fetch-deps.py")
+        die(f"missing {gpio}; run 00-fetch-deps.py")
     if "return VoodooGPIOIntel::start(provider);" not in gpio.read_text():
         die("VoodooGPIO TigerLake-LP does not call VoodooGPIOIntel::start()")
     build_xcode("VoodooI2C", DEPS / "VoodooI2C" / "VoodooI2C" / "VoodooI2C.xcodeproj",

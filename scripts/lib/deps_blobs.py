@@ -1,4 +1,4 @@
-"""Release binaries for scripts/01-fetch-deps.py."""
+"""Release binaries for scripts/00-fetch-deps.py."""
 from __future__ import annotations
 
 import hashlib

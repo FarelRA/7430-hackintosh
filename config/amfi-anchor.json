@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "comment": "Generated from the public root CA. Install the matching AMFIAnchor provider kext before booting this payload.",
+  "anchors": [
+    {
+      "name": "7430 AMFI Anchor CA",
+      "SPKI": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIwWjGWZksbv5VsLPUKFadf/nj3BM2dz7nILsNBT96ObMgNnVLpd/KRVCjpIDwlBm0jQiOMxaQoz8g2kPr3rqjA==",
+      "SKID": "b203d15f8a95b9ee1f3c1f3757e182473ad15392",
+      "enabled": true
+    }
+  ]
+}

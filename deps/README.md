@@ -10,7 +10,7 @@ Two lock files drive everything:
 | `sources.lock` | git commit for every source tree under `vendor/` |
 | `releases.lock.json` | tag, asset name and SHA-256 for every release binary |
 
-`scripts/01-fetch-deps.py` reads both: it clones/fetches each source, moves it
+`scripts/00-fetch-deps.py` reads both: it clones/fetches each source, moves it
 to the default branch tip (or the locked commit with `--pinned`), links
 `MacKernelSDK` into each consumer, then downloads the release binaries.
 
@@ -36,20 +36,20 @@ By default every source tree moves to the tip of its default branch and the
 lock is rewritten:
 
 ```sh
-./scripts/01-fetch-deps.py
+./scripts/00-fetch-deps.py
 ```
 
 Use the locked commits instead:
 
 ```sh
-./scripts/01-fetch-deps.py --pinned
+./scripts/00-fetch-deps.py --pinned
 ```
 
 For the two release binaries, bump `tag`/`asset` in `releases.json` and run:
 
 ```sh
-./scripts/01-fetch-deps.py --force
+./scripts/00-fetch-deps.py --force
 ```
 
-Then rebuild (`./scripts/03-build-kexts.py`), run `./scripts/04-make-efi.py` and
-`./scripts/05-verify.py`. CI rebuilds everything from the locks.
+Then rebuild (`./scripts/02-build-kexts.py`), run `./scripts/05-make-efi.py` and
+`./scripts/06-verify.py`. CI rebuilds everything from the locks.

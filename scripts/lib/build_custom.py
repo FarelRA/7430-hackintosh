@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import os
+import plistlib
 import shutil
 import sys
+from pathlib import Path
 
+from .amfi_config import AnchorConfigError, read_anchors
 from .build_common import (
     DEPS,
     KEXTS_OUT,
@@ -16,7 +19,9 @@ from .build_common import (
     ensure_lilu_dev,
     run,
 )
-from .paths import OUT, SRC
+from .paths import AMFI_CONFIG, OUT, ROOT, SRC
+
+INJECTOR_PERSONALITY = "org.b00t0x.AMFIAnchorInjector"
 
 
 def build_codeless(source: str, bundle: str) -> None:
@@ -60,6 +65,49 @@ def build_smcdellddv() -> None:
     shutil.copytree(OUT / "smcdellddv" / "SMCDellDDV.kext", dest, symlinks=True)
 
 
+def inject_amfi_anchor(injector: Path) -> None:
+    """Add the enabled anchors from config/amfi-anchor.json, if present."""
+    config = AMFI_CONFIG.relative_to(ROOT)
+    if not AMFI_CONFIG.is_file():
+        print(f"  warn: {config} not found; using the stock injector")
+        return
+    if not AMFI_CONFIG.read_text().strip():
+        print(f"  warn: {config} is empty; using the stock injector")
+        return
+    try:
+        anchors = read_anchors(AMFI_CONFIG)
+    except AnchorConfigError as exc:
+        die(str(exc))
+
+    enabled = [anchor for anchor in anchors if anchor.enabled]
+    if not enabled:
+        print(f"  {config}: no enabled anchors; using the stock injector")
+        return
+
+    info = injector / "Contents" / "Info.plist"
+    if not info.is_file():
+        die(f"missing {info}")
+    with open(info, "rb") as f:
+        data = plistlib.load(f)
+    try:
+        injected = (data["IOKitPersonalities"][INJECTOR_PERSONALITY]
+                    ["AMFIAnchorConfig"]["Anchors"])
+    except (KeyError, TypeError):
+        die(f"{info} has no {INJECTOR_PERSONALITY} AMFIAnchorConfig/Anchors")
+
+    # The stock b00t0x anchor stays; add each enabled anchor as a new entry.
+    for anchor in enabled:
+        injected[anchor.name] = {
+            "Enabled": True,
+            "SKID": anchor.skid,
+            "SPKI": anchor.spki,
+        }
+        print(f"  added AMFI anchor {anchor.name!r}")
+
+    with open(info, "wb") as f:
+        plistlib.dump(data, f, sort_keys=False)
+
+
 def build_amfianchor() -> None:
     print("=== AMFIAnchor ===")
     run([sys.executable, str(DEPS / "AMFIAnchor" / "tools" / "build.py"),
@@ -68,8 +116,10 @@ def build_amfianchor() -> None:
         shutil.rmtree(KEXTS_OUT / name, ignore_errors=True)
     shutil.copytree(DEPS / "AMFIAnchor" / "build" / "Release" / "AMFIAnchor.kext",
                     KEXTS_OUT / "AMFIAnchor.kext", symlinks=True)
+    injector = KEXTS_OUT / "AMFIAnchorInjector.kext"
     shutil.copytree(DEPS / "AMFIAnchor" / "Injectors" / "AMFIAnchorInjector.kext",
-                    KEXTS_OUT / "AMFIAnchorInjector.kext", symlinks=True)
+                    injector, symlinks=True)
+    inject_amfi_anchor(injector)
 
 
 def build_whateverxe() -> None:
@@ -77,7 +127,7 @@ def build_whateverxe() -> None:
     wex = DEPS / "WhateverXe"
     source = wex / "WhateverXe" / "kern_xe.cpp"
     if not source.is_file():
-        die(f"missing {source}; run 01-fetch-deps.py")
+        die(f"missing {source}; run 00-fetch-deps.py")
     apply_series(wex, WEX_SERIES)
     print("=== WhateverXe (patched) ===")
     run([sys.executable, str(wex / "tools" / "build.py"), "--release",

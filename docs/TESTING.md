@@ -9,7 +9,7 @@ unit.
 
 | Subsystem | Expected | Status |
 |---|---|---|
-| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `05-verify.py` passes | **Verified in CI** |
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `06-verify.py` passes | **Verified in CI** |
 | OpenCore boot | picker appears, recovery starts, ACPI loads without `AE_ALREADY_EXISTS` | **Pass** with `macOS Base System` |
 | Graphics / Metal | Iris Xe accelerated, Metal supported | **Recovery only**. The display works, but acceleration is absent |
 | Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | **Display pass**; brightness not tested |
@@ -47,14 +47,14 @@ log show --last boot --predicate 'process == "kernel"' | grep -iE 'ACPI|Voodoo|W
 system_profiler SPDisplaysDataType
 ioreg -lw0 | grep -i 'WhateverXe\|IOAccelerator'
 ioreg -l | grep -E 'WEXEDPRate|WEXEDPFirmwareLink|WEXEDPLink|WEXEDPKeep'
-ioreg -l | grep -E 'TGLHostRPSReady|TGLPowerSample'
+ioreg -l | grep -E 'TGLHostRPSReady|N97HostRPSReady|TGLPowerSample|N97GTPowerSample'
 sudo powermetrics --samplers gpu_power -n 2 -i 1000 | grep 'GPU Busy'
 ```
 
 | Check | Expected |
 |---|---|
 | iGPU name | Intel Iris Xe Graphics, 1536 MB-ish |
-| GPU host RPS | `TGLHostRPSReady = Yes`; `TGLPowerSample` present |
+| GPU host RPS | `TGLHostRPSReady` or `N97HostRPSReady = Yes`; matching power sample present |
 | GPU busy | non-zero `GPU Busy` while dragging a window, not a flat `0.00%` |
 | Metal | `Metal: Supported, feature set macOS GPUFamily2 v1` (or newer) |
 | Internal eDP | 1920×1080, no offset/tearing |
@@ -67,6 +67,13 @@ sudo powermetrics --samplers gpu_power -n 2 -i 1000 | grep 'GPU Busy'
 | GPU reset recovery | after a reset, `TGLGpuRecReady = Yes`, `TGLGpuRecLive` counters advance, and the session survives instead of freezing |
 | HDMI / USB-C DP | external display, hotplug |
 | H.264 / HEVC decode | QuickTime 1080p60 file |
+| Userspace `impostor` patch | `out/graphics/install.py` installed; `shasum -a 256 /Library/GPUBundles/AppleIntelTGLGraphicsMTLDriver.bundle/Contents/MacOS/impostor.dylib` matches the built hash; `sample WindowServer` no longer shows `findClosestSymbol` on every pass |
+
+Install the patched bundle inside macOS:
+
+```sh
+sudo out/graphics/install.py
+```
 
 Known WEX limits: FairPlay/Apple Music fail with `-disablegfxfirmware`,
 Safari video may drop frames, USB-C DP reconnection can freeze.

@@ -9,7 +9,7 @@ Symptoms, likely causes and the smallest fix. Start at the
 
 AppleALC's kernel target uses
 `KERNEL_EXTENSION_HEADER_SEARCH_PATHS = $(PROJECT_DIR)/MacKernelSDK/Headers`
-and Xcode compiles with `-nostdinc`. `01-fetch-deps.py` links `MacKernelSDK`
+and Xcode compiles with `-nostdinc`. `00-fetch-deps.py` links `MacKernelSDK`
 into `Lilu`, `VoodooI2C` and `AppleALC`. From a partial tree, create the
 missing links:
 
@@ -19,11 +19,11 @@ for r in Lilu VoodooI2C AppleALC; do
 done
 ```
 
-`03-build-kexts.py` fails fast if any of the three links is missing.
+`02-build-kexts.py` fails fast if any of the three links is missing.
 
 ### A source patch does not apply
 
-`03-build-kexts.py` resets each generated vendor tree to its pinned commit and
+`02-build-kexts.py` resets each generated vendor tree to its pinned commit and
 applies the project's `series` file with `git apply`. It aborts if a patch no
 longer matches. The patch tree is grouped by project and feature:
 
@@ -37,7 +37,7 @@ longer matches. The patch tree is grouped by project and feature:
 | `src/patches/whateverxe/runtime` | `vendor/WhateverXe` |
 
 `src/patches/README.md` lists each patch and the series order.
-A fresh `./scripts/01-fetch-deps.py --pinned` resets the trees to the pinned
+A fresh `./scripts/00-fetch-deps.py --pinned` resets the trees to the pinned
 commits. If the upstream tip moved, re-read the patch against the new source;
 do not drop the fix silently. The WhateverXe build also asserts that every
 entry in `WEX_FLAGS` is present in the built binary.
@@ -49,20 +49,21 @@ on the CI runner. Fetching and EFI assembly still work on Linux.
 
 ### `iasl not found`
 
-Install acpica (`sudo pacman -S acpica`, `brew install acpica`, or the
-distro package). `02-build-acpi.py` needs it; `04-make-efi.py` only needs the
-compiled `out/acpi/*.aml`.
+Install acpica: `sudo port install acpica` on macOS (MacPorts, the project
+default), or the `acpica` package from your Linux distro (for example
+`sudo pacman -S acpica`). `01-build-acpi.py` needs it; `05-make-efi.py` only
+needs the compiled `out/acpi/*.aml`.
 
-### `05-verify.py` exits 2
+### `06-verify.py` exits 2
 
 Exit 2 means only the placeholder SMBIOS serial is outstanding. Run
-`./scripts/00-personalize.py ... --apply` or pass `--smbios-file`. CI accepts 2
-on purpose.
+`./scripts/04-personalize.py ...`, then `./scripts/05-make-efi.py`, or pass
+`--smbios-file` to `05-make-efi.py`. CI accepts 2 on purpose.
 
 ### `error: missing required kexts: ...`
 
-`04-make-efi.py` did not find a kext in `out/kexts/` and stops. Fix
-`03-build-kexts.py` and rebuild. On
+`05-make-efi.py` did not find a kext in `out/kexts/` and stops. Fix
+`02-build-kexts.py` and rebuild. On
 Linux this is expected for the kexts that only compile on macOS.
 
 ## Boot and ACPI
@@ -92,8 +93,8 @@ the shared partition in place.
 ### `AE_ALREADY_EXISTS` or an ACPI rename stops matching
 
 The DSDT changed (usually after a BIOS update), so a `Find` no longer occurs
-exactly once. Re-dump the DSDT to `local/dsdt.dat`, run `./scripts/05-verify.py`,
-and update the byte patches in `scripts/04-make-efi.py` plus the table in
+exactly once. Re-dump the DSDT to `local/dsdt.dat`, run `./scripts/06-verify.py`,
+and update the byte patches in `scripts/05-make-efi.py` plus the table in
 [DESIGN](DESIGN.md#opencore-acpi--patch-entries). The `_OSI` patch uses
 `Count: 0` (all occurrences); the other five expect exactly one.
 
@@ -110,7 +111,7 @@ the firmware command byte was readable.
 The controller alone is not enough: `VoodooPS2Controller.kext` needs its
 `Contents/PlugIns/VoodooPS2Keyboard.kext`. If
 `kextstat | grep -i voodoo` shows the controller but no keyboard plugin, the
-EFI was assembled from an incomplete bundle. `05-verify.py` now checks all
+EFI was assembled from an incomplete bundle. `06-verify.py` now checks all
 three required plugins before an EFI is accepted.
 
 ### Touchpad or touchscreen has no interrupts
@@ -375,6 +376,8 @@ The shipped `boot-args` is quiet. Add these for one boot only, then remove them.
 | `-ddvoff` / `-ddvdbg` | disable SMCDellDDV / enable its log |
 | `ddvdelay=<s>` / `ddvms=<ms>` | change its startup delay (0-600 s) or poll interval |
 | `-ps2noshutfix` | disable the VoodooPS2 restart fix |
+| `-wex-diag` | per-submit WEX telemetry (history/RPS/MMIO sampling); heavy, off by default |
+| `-wex-no-teardown-drain` | opt out of the bounded context-teardown barrier |
 | `-wex-edp-keep` | keep the firmware-trained panel link instead of retraining (needs `Resolution = Max`) |
 | `-wex-edp-blank` | display sleep without a link teardown |
 | `-itlawdloff` | turn AirDrop off, keep normal Wi-Fi |
