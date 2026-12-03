@@ -106,8 +106,7 @@ The upload is the whole `out/graphics` directory as artifact `7430-graphics`.
 Signing uses the built-in **`/usr/bin/codesign`** with a throw-away keychain
 created and deleted by `scripts/03-build-graphics.py`; it also imports the
 leaf key and certificate chain with `security` in a temporary directory. No
-Homebrew or MacPorts signing package is installed. `rcodesign` is optional
-(`--rcodesign PATH`) and is not downloaded by CI.
+Homebrew, MacPorts or rcodesign package is installed.
 
 ### Secrets
 
@@ -169,5 +168,4 @@ For an unsigned PR-style build:
 ```
 
 `--unsigned` cannot be combined with `--ca-cert`/`--ca-key`. The generated
-`install.py` refuses an unsigned bundle unless `ALLOW_UNSIGNED=1` is set, and
-AMFI will reject it anyway.
+`install.py` refuses an unsigned bundle, and AMFI would reject it anyway.

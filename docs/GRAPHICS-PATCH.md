@@ -117,9 +117,8 @@ file is not rewritten.
 
 ## Signing
 
-The default and CI path is `/usr/bin/codesign`. `rcodesign` is optional and
-is **not** installed with MacPorts; `port install rcodesign` is not used. To
-opt in, pass `--rcodesign /path/to/rcodesign` (0.29.0).
+Signing uses `/usr/bin/codesign` only. No Homebrew, MacPorts or rcodesign
+package is involved.
 
 The codesign helper does this in a temporary directory:
 
@@ -139,11 +138,8 @@ security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" \
 
 # 3. trust evaluation uses the login keychain, not just --keychain
 security unlock-keychain "$HOME/Library/Keychains/login.keychain-db"
-security add-trusted-cert -d -r trustRoot -p codeSign \
+security add-trusted-cert -r trustRoot -p codeSign \
   -k "$HOME/Library/Keychains/login.keychain-db" ca.pem
-# fallback if the admin domain needs authorization:
-# security add-trusted-cert -r trustRoot -p codeSign \
-#   -k "$HOME/Library/Keychains/login.keychain-db" ca.pem
 
 # 4. the temporary keychain must also be in the user search list
 security list-keychains -d user -s "$TMP/signing.keychain-db" \
@@ -175,8 +171,8 @@ resource seal.
 
 `--unsigned` leaves the old embedded signature and `_CodeSignature` in place.
 That is intentional: the dylib must stay byte-identical outside the two patch
-ranges for the PR check. The result is not installable under AMFI and
-`install.py` refuses it unless `ALLOW_UNSIGNED=1`.
+ranges for the PR check. The result is not installable under AMFI, so
+`install.py` refuses it.
 
 ## AMFI anchor
 

@@ -93,10 +93,10 @@ def main() -> int:
 
     if SIGNED:
         run(["codesign", "--verify", "--strict", str(SOURCE)])
-    elif os.environ.get("ALLOW_UNSIGNED") != "1":
+    else:
         raise SystemExit(
-            "error: this build is unsigned and is for PR validation only\\n"
-            "       set ALLOW_UNSIGNED=1 to install it anyway (AMFI will reject it)"
+            "error: this build is unsigned and is for PR validation only; "
+            "rebuild with a signing CA before installing"
         )
 
     DEST.parent.mkdir(parents=True, exist_ok=True)
@@ -147,13 +147,8 @@ def main(description: str) -> int:
     ap.add_argument("--anchor-config", type=Path, default=CONFIG / "amfi-anchor.json",
                     help="AMFIAnchor provider config (default: config/amfi-anchor.json)")
     ap.add_argument("--anchor", help="enabled anchor name to use when several match")
-    ap.add_argument("--rcodesign", nargs="?", const="rcodesign", metavar="PATH",
-                    help="optional rcodesign 0.29.0 path; default is /usr/bin/codesign")
     args = ap.parse_args()
 
-    if args.unsigned and args.rcodesign:
-        print("error: --unsigned cannot be combined with --rcodesign", file=sys.stderr)
-        return 1
     if args.unsigned and (args.ca_cert or args.ca_key):
         print("error: --unsigned cannot be combined with --ca-cert/--ca-key",
               file=sys.stderr)
@@ -216,7 +211,7 @@ def main(description: str) -> int:
 
                 signed = sign_bundle(
                     dest_bundle, cert, key, args.anchor_config, args.anchor,
-                    args.unsigned, args.rcodesign,
+                    args.unsigned,
                 )
                 installed_hash = sha256_file(
                     dest_bundle / "Contents" / "MacOS" / "impostor.dylib"

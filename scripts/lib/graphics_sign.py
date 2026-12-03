@@ -15,8 +15,6 @@ from .amfi_anchor import (
     split_pem_certificates,
 )
 
-RCODESIGN_REQUIRED = "0.29.0"
-
 
 class SignError(RuntimeError):
     """The bundle could not be signed or verified."""
@@ -39,26 +37,8 @@ def _text(proc: subprocess.CompletedProcess) -> str:
     return (proc.stdout + proc.stderr).decode("utf-8", "replace")
 
 
-def _sign_rcodesign(rcodesign: str, bundle: Path, cert: Path, key: Path) -> None:
-    blocks = split_pem_certificates(cert.read_bytes())
-    with tempfile.TemporaryDirectory(prefix="7430-rcodesign-") as tmp:
-        cert_args = []
-        for index, block in enumerate(blocks):
-            path = Path(tmp) / f"cert-{index}.pem"
-            path.write_bytes(block)
-            cert_args.extend(["--pem-file", str(path)])
-        _run([
-            rcodesign, "sign",
-            "-C", "/dev/null",
-            "--timestamp-url", "none",
-            "--pem-file", str(key),
-            *cert_args,
-            str(bundle),
-        ])
-
-
 def _user_keychains() -> list[str]:
-    text = _text(_run(["security", "list-keychains", "-d", "user"], check=False))
+    text = _text(_run(["security", "list-keychains", "-d", "user"]))
     return [
         line.strip().strip('"')
         for line in text.splitlines()
@@ -67,18 +47,17 @@ def _user_keychains() -> list[str]:
 
 
 def _login_keychain() -> Path:
-    text = _text(_run(["security", "default-keychain", "-d", "user"], check=False))
+    text = _text(_run(["security", "default-keychain", "-d", "user"]))
     path = text.strip().strip('"')
-    if path:
-        return Path(path)
-    return Path.home() / "Library" / "Keychains" / "login.keychain-db"
+    if not path:
+        raise SignError("security has no default user keychain")
+    return Path(path)
 
 
-def _find_identity(keychain: Path, valid_only: bool = True) -> str | None:
-    cmd = ["security", "find-identity", "-p", "codesigning", str(keychain)]
-    if valid_only:
-        cmd.insert(2, "-v")
-    text = _text(_run(cmd, check=False))
+def _find_identity(keychain: Path) -> str | None:
+    text = _text(_run([
+        "security", "find-identity", "-v", "-p", "codesigning", str(keychain),
+    ]))
     match = re.search(r"\b([0-9A-Fa-f]{40})\b", text)
     return match.group(1) if match else None
 
@@ -90,8 +69,9 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
     key+chain bundle as one identity.  Everything lives under a temporary
     directory and the keychain is deleted even when signing fails.
     """
-    if not shutil.which("codesign") or not shutil.which("security"):
-        raise SignError("codesign and security are required for the default signing path")
+    for tool in ("codesign", "security", "openssl"):
+        if not shutil.which(tool):
+            raise SignError(f"{tool} is required for signing")
 
     blocks = split_pem_certificates(cert.read_bytes())
     with tempfile.TemporaryDirectory(prefix="7430-codesign-") as tmp:
@@ -100,7 +80,6 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
         chain = tmpdir / "chain.pem"
         ca = tmpdir / "ca.pem"
         p12 = tmpdir / "signing.p12"
-        # security creates/uses the modern .keychain-db suffix.
         keychain = tmpdir / "signing.keychain-db"
         password = secrets.token_hex(16)
 
@@ -117,25 +96,11 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
         _run(p12_cmd)
 
         login = _login_keychain()
-        created = False
         search_list = _user_keychains()
-        search_changed = False
         trust_added = False
         try:
-            # The login keychain holds the trust setting.  It is normally
-            # already unlocked in a CI session; an unlock failure is not fatal
-            # because the import below reports the real problem.
-            if login.is_file():
-                unlocked = _run(["security", "unlock-keychain", str(login)], check=False)
-                if unlocked.returncode != 0:
-                    # CI login keychains normally have an empty password.
-                    _run(["security", "unlock-keychain", "-p", "", str(login)],
-                         check=False)
-            else:
-                print(f"  warn login keychain not found at {login}")
-
+            _run(["security", "unlock-keychain", str(login)])
             _run(["security", "create-keychain", "-p", password, str(keychain)])
-            created = True
             _run(["security", "set-keychain-settings", "-lut", "21600", str(keychain)])
             _run(["security", "unlock-keychain", "-p", password, str(keychain)])
             _run([
@@ -146,45 +111,25 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
             _run([
                 "security", "set-key-partition-list",
                 "-S", "apple-tool:,apple:", "-s", "-k", password, str(keychain),
-            ], check=False)
+            ])
 
-            # Trust evaluation looks at the user's keychain search list, not
-            # just --keychain.  Add the throw-away keychain for the duration of
-            # signing, then restore the exact original list in finally.
-            if search_list and str(keychain) not in search_list:
-                _run([
-                    "security", "list-keychains", "-d", "user", "-s",
-                    str(keychain), *search_list,
-                ])
-                search_changed = True
+            _run([
+                "security", "list-keychains", "-d", "user", "-s",
+                str(keychain), *search_list,
+            ])
 
-            identity = _find_identity(keychain, valid_only=True)
-            if not identity:
-                # A leaf in a temporary keychain is not a *valid* identity
-                # until its CA is trusted by the login keychain.  Try the
-                # admin domain first, then the user domain.
-                admin = _run([
-                    "security", "add-trusted-cert", "-d", "-r", "trustRoot",
-                    "-p", "codeSign", "-k", str(login), str(ca),
-                ], check=False)
-                if admin.returncode == 0:
-                    trust_added = True
-                identity = _find_identity(keychain, valid_only=True)
-                if not identity:
-                    user = _run([
-                        "security", "add-trusted-cert", "-r", "trustRoot",
-                        "-p", "codeSign", "-k", str(login), str(ca),
-                    ], check=False)
-                    if user.returncode == 0:
-                        trust_added = True
-                    identity = _find_identity(keychain, valid_only=True)
-            if not identity:
-                # codesign can still use an untrusted leaf; -v only filters it.
-                identity = _find_identity(keychain, valid_only=False)
+            # The leaf in the temporary keychain is only a *valid* identity
+            # after the login keychain trusts its CA.
+            _run([
+                "security", "add-trusted-cert", "-r", "trustRoot",
+                "-p", "codeSign", "-k", str(login), str(ca),
+            ])
+            trust_added = True
+
+            identity = _find_identity(keychain)
             if not identity:
                 raise SignError(
-                    "no code-signing identity in the temporary keychain; "
-                    f"could not trust {ca} in {login}"
+                    "no valid code-signing identity in the temporary keychain"
                 )
 
             _run([
@@ -192,18 +137,14 @@ def _sign_codesign(bundle: Path, cert: Path, key: Path) -> None:
                 "--sign", identity, "--keychain", str(keychain),
                 "--timestamp=none", str(bundle),
             ])
-            # Verify before removing the trust setting.
             verify_bundle(bundle)
         finally:
             if trust_added:
-                _run(["security", "remove-trusted-cert", "-d", str(ca)], check=False)
                 _run(["security", "remove-trusted-cert", str(ca)], check=False)
-            if search_changed:
-                _run([
-                    "security", "list-keychains", "-d", "user", "-s", *search_list,
-                ], check=False)
-            if created:
-                _run(["security", "delete-keychain", str(keychain)], check=False)
+            _run([
+                "security", "list-keychains", "-d", "user", "-s", *search_list,
+            ], check=False)
+            _run(["security", "delete-keychain", str(keychain)], check=False)
 
 
 def sign_bundle(
@@ -213,7 +154,6 @@ def sign_bundle(
     anchor_config: Path,
     anchor_name: str | None,
     unsigned: bool,
-    rcodesign: str | None = None,
 ) -> dict:
     if unsigned:
         return {"mode": "unsigned", "anchor": None, "authorities": []}
@@ -234,31 +174,14 @@ def sign_bundle(
     except AnchorError as exc:
         raise SignError(str(exc)) from exc
 
-    if rcodesign:
-        path = shutil.which(rcodesign) or rcodesign
-        if not Path(path).is_file():
-            raise SignError(f"--rcodesign path does not exist: {rcodesign}")
-        version = _text(_run([path, "--version"], check=False))
-        if RCODESIGN_REQUIRED not in version:
-            raise SignError(
-                f"rcodesign {RCODESIGN_REQUIRED} is required, got {version.strip()!r}"
-            )
-        signer = "rcodesign"
-        _sign_rcodesign(path, bundle, cert, key)
-        verify = _run([path, "verify", str(bundle)], check=False)
-        if verify.returncode != 0:
-            raise SignError(f"rcodesign verify failed: {_text(verify).strip()}")
-    else:
-        signer = "codesign"
-        _sign_codesign(bundle, cert, key)
-
+    _sign_codesign(bundle, cert, key)
     verify_bundle(bundle)
     authorities = []
     info = _text(_run(["codesign", "-dvvv", str(bundle)], check=False))
     for line in info.splitlines():
         if line.startswith("Authority="):
             authorities.append(line.split("=", 1)[1])
-    return {"mode": signer, "anchor": anchor.name, "authorities": authorities}
+    return {"mode": "codesign", "anchor": anchor.name, "authorities": authorities}
 
 
 def verify_bundle(bundle: Path) -> None:
