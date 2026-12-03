@@ -11,7 +11,7 @@ from starting a build.
 | `build-graphics.yml` | `7430-graphics` | Patched, signed WhateverXe Graphics bundle |
 
 This project uses **MacPorts**, not Homebrew. `build-kexts.yml` installs
-macports-base 2.12.7 for Tahoe, then `acpica` with
+the latest macports-base release for Tahoe, then `acpica` with
 `sudo /opt/local/bin/port install acpica`, and caches
 `/opt/local/var/macports/distfiles` keyed on the workflow. `build-graphics.yml`
 needs no package manager: it uses the macOS-provided `codesign`, `security`,

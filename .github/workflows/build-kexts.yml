@@ -106,11 +106,10 @@ jobs:
       - name: Install MacPorts
         run: |
           set -euo pipefail
-          pkg="$RUNNER_TEMP/MacPorts-2.12.7-26-Tahoe.pkg"
-          curl -fsSL -o "$pkg" \
-            https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-26-Tahoe.pkg
-          echo "588f14ccd3c6199559a070a80e6cddd6871721a08cc434775bf54378fd667910  $pkg" \
-            | shasum -a 256 -c -
+          url="$(curl -fsSL https://api.github.com/repos/macports/macports-base/releases/latest \
+            | python3 -c 'import json, sys; print(next(a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith("-26-Tahoe.pkg")))')"
+          pkg="$RUNNER_TEMP/$(basename "$url")"
+          curl -fsSL -o "$pkg" "$url"
           sudo installer -pkg "$pkg" -target /
           echo "/opt/local/bin" >> "$GITHUB_PATH"
           /opt/local/bin/port version
