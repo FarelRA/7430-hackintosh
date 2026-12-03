@@ -131,7 +131,7 @@ jobs:
             shasum -a 256 -c SHA256SUMS
           )
 
-          python3 -m py_compile out/graphics/install.py
+          PYTHONPYCACHEPREFIX="$RUNNER_TEMP/pycache" python3 -m py_compile out/graphics/install.py
 
           # codesign rewrites the Mach-O signature, so the post-sign dylib
           # hash is not the pre-sign patched hash.  Check the fixed hash on
