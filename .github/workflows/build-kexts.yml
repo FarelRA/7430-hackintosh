@@ -85,14 +85,6 @@ jobs:
           restore-keys: |
             releases-${{ runner.os }}-
 
-      - name: Cache MacPorts distfiles
-        uses: actions/cache@v6
-        with:
-          path: /opt/local/var/macports/distfiles
-          key: macports-${{ runner.os }}-${{ github.workflow }}-acpica-v1
-          restore-keys: |
-            macports-${{ runner.os }}-${{ github.workflow }}-
-
       - name: Cache Xcode DerivedData
         uses: actions/cache@v6
         with:

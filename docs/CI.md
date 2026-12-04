@@ -12,8 +12,9 @@ from starting a build.
 
 This project uses **MacPorts**, not Homebrew. `build-kexts.yml` installs
 the latest macports-base release for Tahoe, then `acpica` with
-`sudo /opt/local/bin/port install acpica`, and caches
-`/opt/local/var/macports/distfiles` keyed on the workflow. `build-graphics.yml`
+`sudo /opt/local/bin/port install acpica`. The MacPorts distfiles cache is
+deliberately not used: a fresh runner has no `/opt/local` before MacPorts is
+installed, so `actions/cache` cannot restore that path. `build-graphics.yml`
 needs no package manager: it uses the macOS-provided `codesign`, `security`,
 `pkgutil` and `shasum`.
 
