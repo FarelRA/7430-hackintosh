@@ -128,6 +128,6 @@ def fetch_releases(force: bool) -> int:
             print(f"  FAILED: {exc}", file=sys.stderr)
             failed += 1
 
-    RELEASES_LOCK.write_text(json.dumps(lock, indent=2, sort_keys=True))
+    RELEASES_LOCK.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n")
     print(f"\n{len(lock)} release(s) in {RELEASES}")
     return 1 if failed else 0
