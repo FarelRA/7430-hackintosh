@@ -41,8 +41,9 @@ license and copyright.
 - `SSDT-PNLF.dsl`, `SSDT-EC-USBX.dsl` are derived from Aniket601's
   BSD-3-Clause templates.
 - `SSDT-7430-I2C.dsl`, `SSDT-GPI0.dsl`, `SSDT-XOSI.dsl`, the scripts, and
-  the SimpleHDA layout seed are original work in this repo (MIT). The seeded
-  ALC289 layout 93 and `Platforms93` data come from AppleALC (BSD-3-Clause).
+  the AppleALC runtime route series are original work in this repo (MIT).
+  The ALC289 layout 93 and `Platforms93` data come from AppleALC
+  (BSD-3-Clause).
 - `src/patches/whateverxe/power/01-deep-idle-csb-retention.patch` carries Brandon
   Edley's (brandonedley) `-wex-s0-csb-resync` work (WEX #203, commit a854010),
   applied to WhateverXe 0.8.7 (BSD-3-Clause).

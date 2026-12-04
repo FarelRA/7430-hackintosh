@@ -122,47 +122,62 @@ touch devices carry `_CID = PNP0C50`; `TPL0._HID` resolves to `WCOM498D` and
 ## Audio
 
 macOS 26 removed `AppleHDA.kext`, so the stack is `Lilu -> AppleALC ->
-SimpleHDA`. AppleALC supplies the ALC289 layout; SimpleHDA restores the
-AppleHDA binary and its resources. `DisableLinkeditJettison` is true.
+SimpleHDA`. The split is strict:
+
+- **SimpleHDA** restores the AppleHDA binary, its `IOHDAFamily`,
+  `AppleHDAController`, `DspFuncLib`, `AppleHDAHardwareConfigDriver`
+  plugins, resource redirect, HAL redirect and localization. It carries no
+  ALC289 policy and is not patched by this repo.
+- **AppleALC** owns every ALC289 policy hook: layout 93, the `PathMapID
+  289` platform graph, the `HDAConfigDefault` pin/EAPD data, the
+  `ALCUserClientProvider`, and the `performPowerStateChange` wake replay.
+- **Lilu** provides the shared patcher; SimpleHDA and AppleALC do not route
+  the same AppleHDA functions.
+
+`DisableLinkeditJettison` is true.
 
 The 7430 uses **ALC289 layout 93**. This is the layout verified on the same
 model (SimpleHDA issue #6), not a graph inferred from another XPS. SimpleHDA
-1.0.4 serves AppleHDA resources from its own embedded payload, so the stock
-layout 93 (a different codec, `PathMapID 57`) would be used if left alone.
-`scripts/lib/build_vendor.py` replaces it with AppleALC's ALC289 layout 93
-and merges AppleALC's `PathMapID 289` into the payload's `Platforms.xml`
-before SimpleHDA is built. The AppleHDA bundle is re-signed and its manifest
-is regenerated.
+serves AppleHDA resources from its own embedded payload, so its stock layout
+93 (a different codec, `PathMapID 57`) is never used: AppleALC's
+`layoutLoadCallback` and `platformLoadCallback` replace the requested
+resource with the ALC289 layout and `PathMapID 289` before AppleHDA parses
+it.
 
-AppleALC's pin-config hook does not run against SimpleHDA's embedded
-AppleHDA either, so the codec would keep its BIOS defaults: speaker amp
-(EAPD) off and output widgets in D3. The stream runs, but the speakers are
-silent. The same build step appends a `HDAConfigDefault` entry for
-`10EC:0289` / layout 93 to the payload's `AppleHDAHardwareConfigDriver`,
-with EAPD and pin-output verbs plus `AFGLowPowerState` 3. AppleHDA runs
-each ConfigData verb with the node temporarily powered and restores the old
-state afterwards, so `AFGLowPowerState` is what actually keeps the widgets
-up; a `0x705` verb in ConfigData is undone. Verify the idle HDEF interrupt
-rate after changing it (issue #6).
+The runtime-registered AppleHDA is the timing problem. SimpleHDA links the
+embedded binary and registers it with `OSKext::withPrelinkedInfoDict`; AppleALC
+sees it through `onKextLoad` while the kmod is created, before
+`AppleHDA::start`. `src/patches/applealc/runtime/01-runtime-applehda-routes.patch`
+makes that deterministic:
 
-The seed fixes boot but not wake: after Deep Idle, AppleHDA returns the amp
-to D3 and EAPD reads `0x00` again. `WakeConfigData` / `WakeVerbReinit` are
-AppleALC keys, not AppleHDA keys, and SimpleHDA does not implement AppleALC's
-`performPowerStateChange` hook, so nothing replays the verbs. SimpleHDA is
-patched (kext-level, no daemon) with AppleALC's analog wake path:
-`AppleHDADriver::performPowerStateChange` records sleep, and the first
-idle/active transition after it calls
-`AppleHDACodecGeneric::initializePinConfigDefaultFromOverride` again with the
-codec as its config device. A companion hook on that same method publishes
-the `WakeConfigData` variant of the ALC289 entry on the codec at boot.
-`scripts/lib/build_vendor.py` applies the series from
-`src/patches/simplehda/` and regenerates the Xcode project so the new source
-is compiled. Verify after wake with
-`alc-verb 0x14 0x0F0C 0` (`0x02`) and `alc-verb 0x14 0x0F07` (`0x40`).
+- AppleHDA's load callback grabs the controller and codec lists on its
+  first call even if the controller kext callback was not seen, so
+  `CodecsLoaded` is set before the layout/pin hooks are installed.
+- The AppleHDA image is recorded and the hooks are installed as soon as
+  both the image and the codec list are known.
+- `performPowerStateChange`, `initializePinConfigDefaultFromOverride`,
+  `layoutLoadCallback` and `platformLoadCallback` use `routeMultipleLong`,
+  so the AppleHDA route chain stays valid if another plugin ever needs the
+  same functions.
+
+The result is published as `alc-applehda-hooks` (`installed` / `failed`) on
+the AppleALC service for one-line diagnosis with `ioreg -rc AppleALC`.
+
+`src/patches/applealc/pinconfig/02-alc289-output-enable.patch` adds the three
+`0x707` pin-output enables for nodes `0x14`, `0x17` and `0x21` to the
+ALC289 layout 93 boot and wake config. That is the policy the retired
+SimpleHDA seed used to carry; it now lives in AppleALC's `HDAConfigDefault`.
+
+AppleALC's `patchPinConfig` then publishes the matching ALC289
+`HDAConfigDefault` entry (EAPD, pin-output verbs, `AFGLowPowerState` 3 and
+`WakeConfigData`) on the codec during `initializePinConfig`, and its
+`performPowerChange` hook replays the wake verbs after Deep Idle. No build
+step writes into SimpleHDA's payload, layout, manifest or signature.
 
 HDEF carries `layout-id` and `apple-layout-id` 93. AppleALC reads
 `layout-id`; Lilu reports `apple-layout-id` to AppleHDA. Both are set in
-`DeviceProperties`, and `boot-args` does not repeat `alcid`.
+`DeviceProperties`, and `boot-args` does not repeat `alcid`. Verify after wake
+with `alc-verb 0x14 0x0F0C 0` (`0x02`) and `alc-verb 0x14 0x0F07` (`0x40`).
 
 From the local ALC289 codec dump (subsystem `1028:0B0C`):
 
@@ -420,7 +435,7 @@ preset from Aniket601/Universal-AlderLake-IrisXe (BSD-3-Clause).
 ### Boot arguments
 
 ```text
-npci=0x2000
+npci=0x2000 -amfipassbeta
 -allow3d -disablegfxfirmware -igfxdvmt
 -wex-s0-csb-resync -s0ixnogpureset
 -wex-tgl-gpurec -wex-tgl-gpurec-halt -wex-tgl-stampfix -wex-va-nullguard
@@ -428,11 +443,13 @@ npci=0x2000
 -s0ixhdapm -s0ixishpm -s0ixl12 -s0ixclkpm -s0ixwifipm -s0ixpwrbtnwake -s0ixrefclk -s0ixd3
 -itlawdlamsdurx -itlawdlamsdutx -itlawdlpeerhandoff -btleadvnodupfilter
 -itlwmwpa3 -btleadv -itlawdlnocoexmulti itlwm_he=1 hcpower=4,2
+alcverbs=1 shda-lang=en
 ```
 
 | Argument | Why |
 |---|---|
 | `npci=0x2000` | avoids the PCI configuration hang seen on the 7430 |
+| `-amfipassbeta` | allows the pinned AMFIPass 1.4.1 on Darwin 24 and later |
 | `-allow3d` | WEX 3D acceleration |
 | `-disablegfxfirmware` | required on this GPU (GuC load fails otherwise) |
 | `-igfxdvmt` | DVMT is fixed at 60 MB on the 7430 |
@@ -459,6 +476,8 @@ npci=0x2000
 | `-itlawdlnocoexmulti` | AirDrop shares the radio channel by default; this restores ~345 Mbps down |
 | `itlwm_he=1` | Wi-Fi 6 on ForbiddenItlwm |
 | `hcpower=4,2` | IntelHybridCores: P/E mode 4 on battery, 2 on charger |
+| `alcverbs=1` | AppleALC keeps the codec user client available for `alc-verb` |
+| `shda-lang=en` | SimpleHDA serves the English AppleHDA device names |
 
 The ALC289 layout is set in `DeviceProperties`, not in `boot-args`; see
 [Audio](#audio).
@@ -584,7 +603,7 @@ load). Never enable `WhateverGreen` together with `WhateverXe`.
 |---|---|---|
 | DSDT dump, SSDT authoring, `iasl` | Linux or macOS | `iasl` is portable |
 | `config.plist` generation, EFI assembly | Linux or macOS | Python `plistlib` |
-| SimpleHDA layout seed, VoodooInjector plist | Linux or macOS | text/plist |
+| VoodooInjector plist | Linux or macOS | text/plist |
 | Kext compilation | macOS | needs `xcrun`, MacKernelSDK, Xcode CLT |
 | Graphics package install | macOS | signed payloads + AuxKC |
 | Hardware testing | the laptop | no substitute |

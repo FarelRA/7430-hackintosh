@@ -15,12 +15,16 @@ on:
       - 'scripts/04-personalize.py'
       - 'scripts/05-make-efi.py'
       - 'scripts/06-verify.py'
+      - 'scripts/07-test-hardware.py'
+      - 'scripts/hwtest/**'
       - 'scripts/lib/acpi_build.py'
       - 'scripts/lib/amfi_*.py'
       - 'scripts/lib/build_*.py'
       - 'scripts/lib/cli.py'
       - 'scripts/lib/deps_*.py'
       - 'scripts/lib/efi_*.py'
+      - 'scripts/lib/hwtest_*.py'
+      - 'scripts/lib/patch_series.py'
       - 'scripts/lib/paths.py'
       - 'scripts/lib/personalize.py'
       - 'scripts/lib/verify_*.py'
@@ -38,12 +42,16 @@ on:
       - 'scripts/04-personalize.py'
       - 'scripts/05-make-efi.py'
       - 'scripts/06-verify.py'
+      - 'scripts/07-test-hardware.py'
+      - 'scripts/hwtest/**'
       - 'scripts/lib/acpi_build.py'
       - 'scripts/lib/amfi_*.py'
       - 'scripts/lib/build_*.py'
       - 'scripts/lib/cli.py'
       - 'scripts/lib/deps_*.py'
       - 'scripts/lib/efi_*.py'
+      - 'scripts/lib/hwtest_*.py'
+      - 'scripts/lib/patch_series.py'
       - 'scripts/lib/paths.py'
       - 'scripts/lib/personalize.py'
       - 'scripts/lib/verify_*.py'
@@ -126,7 +134,7 @@ jobs:
         run: ./scripts/02-build-kexts.py
 
       - name: Assemble EFI
-        run: python3 ./scripts/05-make-efi.py
+        run: ./scripts/05-make-efi.py
 
       - name: Verify EFI
         # Exit 2 means only the placeholder SMBIOS serial is outstanding.

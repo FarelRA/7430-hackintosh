@@ -1,0 +1,193 @@
+diff --git a/AppleALC/kern_alc.cpp b/AppleALC/kern_alc.cpp
+index 5954f1c..0eb395b 100644
+--- a/AppleALC/kern_alc.cpp
++++ b/AppleALC/kern_alc.cpp
+@@ -456,11 +456,42 @@ void AlcEnabler::processKext(KernelPatcher &patcher, size_t index, mach_vm_addre
+ 	if (!(progressState & ProcessingState::ControllersLoaded)) {
+ 		grabControllers();
+ 		progressState |= ProcessingState::ControllersLoaded;
+-	} else if (!(progressState & ProcessingState::CodecsLoaded) && ADDPR(kextList)[kextIndex].user[0]) {
+-		if (grabCodecs())
+-			progressState |= ProcessingState::CodecsLoaded;
+-		else
+-			DBGLOG("alc", "failed to find a suitable codec, we have nothing to do");
++	}
++
++	// AppleHDA is the only kext carrying the Detect flag.  Grab the codec
++	// list on its first callback, before AppleHDA::start, so the layout,
++	// platform, pin-config and power hooks below install in time for a
++	// binary registered at runtime by SimpleHDA.
++	//
++	// The controller can publish its codec nubs a little after the kext
++	// callback, and grabCodecs() busy-waits up to WIOKit::bruteMax when
++	// none is present.  Probe once first and leave the retry to the next
++	// callback instead of stalling boot.
++	if (!(progressState & ProcessingState::CodecsLoaded) &&
++		ADDPR(kextList)[kextIndex].user[0]) {
++		bool codecPresent = false;
++		for (size_t i = 0, num = controllers.size(); !codecPresent && i < num; i++) {
++			if (!controllers[i]->detect)
++				continue;
++			auto iterator = IORegistryIterator::iterateOver(controllers[i]->detect, gIOServicePlane, kIORegistryIterateRecursively);
++			if (!iterator)
++				continue;
++			IORegistryEntry *entry = nullptr;
++			while ((entry = OSDynamicCast(IORegistryEntry, iterator->getNextObject())) != nullptr) {
++				if (entry->getProperty("IOHDACodecVendorID")) {
++					codecPresent = true;
++					break;
++				}
++			}
++			iterator->release();
++		}
++
++		if (codecPresent) {
++			if (grabCodecs())
++				progressState |= ProcessingState::CodecsLoaded;
++			else
++				DBGLOG("alc", "failed to find a suitable codec, we have nothing to do");
++		}
+ 	}
+ #else
+ 	if (!(progressState & ProcessingState::ControllersLoaded)) {
+@@ -531,33 +562,13 @@ void AlcEnabler::processKext(KernelPatcher &patcher, size_t index, mach_vm_addre
+ 		}
+ 	}
+ 	
+-	if ((progressState & ProcessingState::CallbacksWantRouting) && kextIndex == KextIdAppleHDA) {
+-		// AppleHDADriver::performPowerStateChange
+-		KernelPatcher::RouteRequest requestPowerChange(symPerformPowerChange, performPowerChange, orgPerformPowerChange);
+-		patcher.routeMultiple(index, &requestPowerChange, 1, address, size);
+-		
+-		// AppleHDACodecGeneric::initializePinConfigDefaultFromOverride does not take an IOService parameter in most versions of 10.5 and under.
+-		if (getKernelVersion() >= KernelVersion::SnowLeopard
+-				|| patcher.solveSymbol(index, "__ZN20AppleHDACodecGeneric38initializePinConfigDefaultFromOverrideEP9IOService")) {
+-			KernelPatcher::RouteRequest requestPinConfig("__ZN20AppleHDACodecGeneric38initializePinConfigDefaultFromOverrideEP9IOService", initializePinConfig, orgInitializePinConfig);
+-			patcher.routeMultiple(index, &requestPinConfig, 1, address, size);
+-		} else {
+-			patcher.clearError();
+-			KernelPatcher::RouteRequest requestPinConfig("__ZN20AppleHDACodecGeneric38initializePinConfigDefaultFromOverrideEv", initializePinConfigLegacy, orgInitializePinConfigLegacy);
+-			patcher.routeMultiple(index, &requestPinConfig, 1, address, size);
+-		}
+-		
+-		// layout and platform load callbacks only exist in 10.6.8 and later
+-		if (patcher.solveSymbol(index, "__ZN14AppleHDADriver18layoutLoadCallbackEjiPKvjPv")) {
+-			KernelPatcher::RouteRequest requestsCallbacks[] {
+-				KernelPatcher::RouteRequest("__ZN14AppleHDADriver18layoutLoadCallbackEjiPKvjPv", layoutLoadCallback, orgLayoutLoadCallback),
+-				KernelPatcher::RouteRequest("__ZN14AppleHDADriver20platformLoadCallbackEjiPKvjPv", platformLoadCallback, orgPlatformLoadCallback)
+-			};
+-			patcher.routeMultiple(index, requestsCallbacks, address, size);
+-		} else {
+-			patcher.clearError();
+-		}
+-		
++	if (kextIndex == KextIdAppleHDA) {
++		// Keep the image around: the hooks may have to be installed from a
++		// later kext callback once codec discovery has completed.
++		appleHDAKinfo = index;
++		appleHDAAddress = address;
++		appleHDASize = size;
++
+ 		// 10.6.8 to 10.7.5, and early versions of 10.8 do not use zlib compression for resources
+ 		isAppleHDAZlib = getKernelVersion() >= KernelVersion::Mavericks || patcher.solveSymbol(index, "__Z24AppleHDA_zlib_uncompressPhPmPKhm") != 0;
+ 		if (!isAppleHDAZlib)
+@@ -573,6 +584,9 @@ void AlcEnabler::processKext(KernelPatcher &patcher, size_t index, mach_vm_addre
+ 		if (!ADDPR(debugEnabled))
+ 			eraseRedundantLogs(patcher, kextIndex);
+ 	}
++
++	if (progressState & ProcessingState::CallbacksWantRouting)
++		installAppleHDARoutes(patcher);
+ #endif
+ 
+ 	if (!(progressState & ProcessingState::PatchHDAFamily) && kextIndex == KextIdIOHDAFamily) {
+@@ -600,6 +614,56 @@ void AlcEnabler::processKext(KernelPatcher &patcher, size_t index, mach_vm_addre
+ 	patcher.clearError();
+ }
+ 
++#ifdef HAVE_ANALOG_AUDIO
++void AlcEnabler::installAppleHDARoutes(KernelPatcher &patcher) {
++	if (appleHDARoutesInstalled || !appleHDAAddress ||
++		!(progressState & ProcessingState::CallbacksWantRouting))
++		return;
++
++	// Route once. A second attempt would wrap our own hook, and Lilu
++	// would either panic or silently break the chain.
++	appleHDARoutesInstalled = true;
++
++	// AppleHDADriver::performPowerStateChange
++	KernelPatcher::RouteRequest requestPowerChange(symPerformPowerChange, performPowerChange, orgPerformPowerChange);
++	bool powerOk = patcher.routeMultipleLong(appleHDAKinfo, &requestPowerChange, 1, appleHDAAddress, appleHDASize);
++	patcher.clearError();
++
++	// AppleHDACodecGeneric::initializePinConfigDefaultFromOverride does not take an IOService parameter in most versions of 10.5 and under.
++	bool pinOk = false;
++	if (getKernelVersion() >= KernelVersion::SnowLeopard ||
++		patcher.solveSymbol(appleHDAKinfo, "__ZN20AppleHDACodecGeneric38initializePinConfigDefaultFromOverrideEP9IOService")) {
++		KernelPatcher::RouteRequest requestPinConfig("__ZN20AppleHDACodecGeneric38initializePinConfigDefaultFromOverrideEP9IOService", initializePinConfig, orgInitializePinConfig);
++		pinOk = patcher.routeMultipleLong(appleHDAKinfo, &requestPinConfig, 1, appleHDAAddress, appleHDASize);
++	} else {
++		patcher.clearError();
++		KernelPatcher::RouteRequest requestPinConfig("__ZN20AppleHDACodecGeneric38initializePinConfigDefaultFromOverrideEv", initializePinConfigLegacy, orgInitializePinConfigLegacy);
++		pinOk = patcher.routeMultipleLong(appleHDAKinfo, &requestPinConfig, 1, appleHDAAddress, appleHDASize);
++	}
++	patcher.clearError();
++
++	// layout and platform load callbacks only exist in 10.6.8 and later
++	bool callbacksOk = false;
++	if (patcher.solveSymbol(appleHDAKinfo, "__ZN14AppleHDADriver18layoutLoadCallbackEjiPKvjPv")) {
++		KernelPatcher::RouteRequest requestsCallbacks[] {
++			KernelPatcher::RouteRequest("__ZN14AppleHDADriver18layoutLoadCallbackEjiPKvjPv", layoutLoadCallback, orgLayoutLoadCallback),
++			KernelPatcher::RouteRequest("__ZN14AppleHDADriver20platformLoadCallbackEjiPKvjPv", platformLoadCallback, orgPlatformLoadCallback)
++		};
++		callbacksOk = patcher.routeMultipleLong(appleHDAKinfo, requestsCallbacks, appleHDAAddress, appleHDASize);
++	}
++	patcher.clearError();
++
++	DBGLOG("alc", "AppleHDA hooks at " PRIKADDR " size %lu: power %d pin %d callbacks %d",
++		   CASTKADDR(appleHDAAddress), appleHDASize, powerOk, pinOk, callbacksOk);
++	auto self = ADDPR(selfInstance);
++	if (self)
++		self->setProperty("alc-applehda-hooks",
++			powerOk && pinOk && callbacksOk ? "installed" : "failed");
++	if (!powerOk || !pinOk || !callbacksOk)
++		SYSLOG("alc", "failed to install one or more AppleHDA hooks");
++}
++#endif
++
+ void AlcEnabler::grabControllers() {
+ 	computerModel = BaseDeviceInfo::get().modelType;
+ 
+diff --git a/AppleALC/kern_alc.hpp b/AppleALC/kern_alc.hpp
+index e123395..c5bc417 100644
+--- a/AppleALC/kern_alc.hpp
++++ b/AppleALC/kern_alc.hpp
+@@ -186,6 +186,28 @@ private:
+ 	 *  @return true if anything suitable found
+ 	 */
+ 	bool validateCodecs();
++
++	/**
++	 *  Install AppleHDA layout, platform, pin-config and power hooks.
++	 *
++	 *  On Tahoe AppleHDA is not part of the prelinked kext set: SimpleHDA
++	 *  links and registers the embedded binary, so its kext load callback
++	 *  can arrive before or after codec discovery.  Record the image when
++	 *  it appears and install the hooks as soon as both the AppleHDA image
++	 *  and the codec list are known.  This keeps every ALC289 policy in
++	 *  AppleALC while SimpleHDA only restores the binary.
++	 *
++	 *  @param patcher KernelPatcher instance
++	 */
++	void installAppleHDARoutes(KernelPatcher &patcher);
++
++	/**
++	 *  AppleHDA image captured from its kext load callback
++	 */
++	size_t appleHDAKinfo {0};
++	mach_vm_address_t appleHDAAddress {0};
++	size_t appleHDASize {0};
++	bool appleHDARoutesInstalled {false};
+ 	
+ 	/**
+ 	 *  performPowerChange method symbol

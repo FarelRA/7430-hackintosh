@@ -34,12 +34,16 @@ scripts/02-build-kexts.py
 scripts/04-personalize.py
 scripts/05-make-efi.py
 scripts/06-verify.py
+scripts/07-test-hardware.py
+scripts/hwtest/**
 scripts/lib/acpi_build.py
 scripts/lib/amfi_*.py
 scripts/lib/build_*.py
 scripts/lib/cli.py
 scripts/lib/deps_*.py
 scripts/lib/efi_*.py
+scripts/lib/hwtest_*.py
+scripts/lib/patch_series.py
 scripts/lib/paths.py
 scripts/lib/personalize.py
 scripts/lib/verify_*.py
@@ -51,6 +55,12 @@ every kext from its pinned source commit, stages the binary-only AMFIPass
 release, assembles the EFI and runs `scripts/06-verify.py`. Exit code 2 is accepted because CI has no local SMBIOS
 serial; any other non-zero code fails the job. `scripts/04-personalize.py` is
 not run in CI, so no serial is ever uploaded.
+
+`06-verify.py` also enforces repository conventions: patch series must use
+`<project>/<category>/<patch>.patch`, every patch must be listed in its series
+and in `src/patches/README.md`, top-level scripts must be executable with the
+Python shebang, script references and Markdown links must resolve, and the
+ACPI/kext sources must stay wired into the build.
 
 Before upload, each artifact gets a `SHA256SUMS` file at its root. The paths
 inside are relative to the artifact root, so the file verifies from a fresh
@@ -73,7 +83,7 @@ sudo /opt/local/bin/port install acpica
 ./scripts/00-fetch-deps.py --pinned
 ./scripts/01-build-acpi.py
 ./scripts/02-build-kexts.py
-python3 ./scripts/05-make-efi.py
+./scripts/05-make-efi.py
 ./scripts/06-verify.py || [ "$?" -eq 2 ]
 ```
 

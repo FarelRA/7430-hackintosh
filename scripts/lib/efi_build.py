@@ -79,7 +79,7 @@ def main(description: str) -> int:
 
     try:
         print("[04] OpenCore base")
-        shutil.copytree(oc_base / "BOOT", efi / "BOOT")
+        # Ship the OpenCore tree only; firmware boots EFI/OC/OpenCore.efi.
         shutil.copytree(oc_base / "OC", efi / "OC")
         # The built-in picker uses no theme, image or audio resources.
         shutil.rmtree(efi / "OC" / "Resources", ignore_errors=True)

@@ -119,7 +119,7 @@ GPU_PATH = "PciRoot(0x0)/Pci(0x2,0x0)"
 AUDIO_PATH = "PciRoot(0x0)/Pci(0x1F,0x3)"
 # ISHD._ADR is 0x00120000 on this unit (00:12.0), not 0x17.0.
 ISH_PATH = "PciRoot(0x0)/Pci(0x12,0x0)"
-# The 7430's ALC289 layout, verified on the same model with SimpleHDA.
+# The 7430's ALC289 layout, verified on the same model with AppleALC.
 AUDIO_LAYOUT = 93
 AUDIO_CODEC_ID = 0x10EC0289
 

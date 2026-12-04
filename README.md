@@ -35,9 +35,15 @@ every kext builds from its pinned source commit, and `06-verify.py` passes.
 The userspace Graphics payload is patched, re-sealed and signed by
 `build-graphics.yml`. The same EFI boots the Tahoe 26.7.1 Recovery environment from USB.
 
+The tree currently carries the audio ownership split: AppleALC installs the
+runtime AppleHDA layout, pin-config and power hooks, and SimpleHDA only
+restores the AppleHDA binary and resources. Patch application and the Python
+checks pass locally; the split still needs a macOS/CI rebuild and a hardware
+boot before the audio rows below can move off "needs installed macOS".
+
 | Subsystem | Expected | Validation |
 |---|---|---|
-| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `06-verify.py` passes | **Verified in CI** |
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `06-verify.py` passes | **Last CI build passed**; the audio split needs a rebuild |
 | OpenCore boot | picker appears, recovery starts, ACPI loads without `AE_ALREADY_EXISTS` | **Verified in Recovery** |
 | Graphics / Metal | Iris Xe accelerated, Metal supported | Patched and signed in CI; needs installed macOS for runtime validation |
 | Internal display / brightness | 1920×1080 eDP 1.4 optional-rate panel, PNLF + BrightnessKeys | Panel runs on the firmware framebuffer; the WEX eDP path handles the handover once the framebuffer loads |
@@ -67,8 +73,8 @@ The detailed checks are in [docs/TESTING.md](docs/TESTING.md).
 - **ACPI:** SSDT pack from the 7430 DSDT, including `SSDT-7430-I2C`
   for the dual I2C-HID touch devices and `SSDT-DEEPIDLE` for S0ix.
 - **Audio:** AppleALC ALC289 layout `93` + SimpleHDA (Tahoe has no
-  `AppleHDA.kext`). The build seeds AppleALC's layout 93 and `Platforms93`
-  into SimpleHDA's AppleHDA payload.
+  `AppleHDA.kext`). SimpleHDA only restores the AppleHDA binary and
+  resources; AppleALC owns the layout, pin config and wake hooks.
 - **Input:** VoodooI2C + VoodooI2CHID + VoodooInjector for ALPS `0488:101A`
   and Wacom `056A:498D`; VoodooPS2 shutfix for warm restarts.
 - **Wi-Fi / AirDrop:** ForbiddenItlwm + BTLEAdvFixup (no `IntelBTPatcher`).
@@ -139,7 +145,7 @@ Rebuild after a source or lock change:
 
 ```sh
 ./scripts/02-build-kexts.py     # macOS
-python3 scripts/05-make-efi.py
+./scripts/05-make-efi.py
 ./scripts/06-verify.py
 ```
 
@@ -198,7 +204,7 @@ specific to one unit are welcome.
    ```sh
    python3 -m py_compile scripts/*.py scripts/lib/*.py \
      src/kexts/smcdellddv/build.py
-   python3 scripts/05-make-efi.py
+   ./scripts/05-make-efi.py
    ./scripts/06-verify.py
    ```
 

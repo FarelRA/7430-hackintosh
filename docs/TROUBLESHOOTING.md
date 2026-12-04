@@ -87,8 +87,8 @@ sudo fsck_msdos -n /dev/disk0s1        # macOS
 sudo fsck.fat -n /dev/nvme0n1p1        # Linux
 ```
 
-Keep a complete EFI backup on a USB stick, and restore it instead of repairing
-the shared partition in place.
+Do not repair the shared partition in place while both systems depend on it;
+copy the EFI from the repo and re-check with `fsck -n`.
 
 ### `AE_ALREADY_EXISTS` or an ACPI rename stops matching
 
@@ -202,12 +202,12 @@ and USB-C DP reconnection can freeze.
 
 ### Silent speakers
 
-macOS 26 has no `AppleHDA.kext`; `SimpleHDA.kext` must load **after**
-AppleALC (`Lilu → AppleALC → SimpleHDA`). Check
+macOS 26 has no `AppleHDA.kext`; `SimpleHDA.kext` restores it and must load
+**after** AppleALC (`Lilu → AppleALC → SimpleHDA`). Check
 `Kernel > Quirks > DisableLinkeditJettison = true`.
 
-The build seeds AppleALC's ALC289 layout 93 and `PathMapID 289` into
-SimpleHDA's payload. Confirm HDEF reports 93:
+SimpleHDA only restores the binary. Layout 93, `PathMapID 289` and the
+ALC289 pin/EAPD data come from AppleALC at runtime. Confirm HDEF reports 93:
 
 ```sh
 ioreg -rc AppleHDADriver | grep IOAudioDeviceModelID
@@ -215,12 +215,24 @@ system_profiler SPAudioDataType
 ```
 
 If the model is `AppleHDA:7`, the `apple-layout-id` property is missing.
-If it is `AppleHDA:93` but there is no engine, the seeded layout did not
-reach the payload; rebuild `SimpleHDA` and check the build log.
+If it is `AppleHDA:93` but there is no engine, check that AppleALC installed
+its hooks before AppleHDA started:
 
-An engine can run while the speakers stay silent. The build also seeds a
-`HDAConfigDefault` entry that powers the output widgets and turns on the
-speaker amp. Check the three registers that matter, with `alcverbs=1`:
+```sh
+ioreg -rc AppleALC | grep alc-applehda-hooks
+sudo log show --last boot | grep -iE 'AppleALC.*(failed|codec|pinconfig)|SimpleHDAState'
+```
+
+`alc-applehda-hooks` should be `installed`. `failed` (or a
+`failed to install one or more AppleHDA hooks` log line) means the route
+series did not apply; rebuild AppleALC. `SimpleHDAState` should only report
+the restored stack. If it reports `link-failed`, the embedded payload is
+bad, not the audio policy.
+
+An engine can run while the speakers stay silent. AppleALC's
+`patchPinConfig` publishes the `HDAConfigDefault` entry that powers the
+output widgets and turns on the speaker amp. Check the registers, with
+`alcverbs=1`:
 
 ```sh
 for n in 0x02 0x14; do alc-verb $n 0xF05 0; done   # want 0x00, not 0x33
@@ -228,8 +240,8 @@ alc-verb 0x14 0xF0C 0                              # want 0x02 (EAPD)
 alc-verb 0x14 0xF07 0                              # want 0x40 (pin output)
 ```
 
-`0x33` means D3, `0x00` means D0. If they are still off, the config entry
-did not reach the payload. As a one-boot check, set them by hand:
+`0x33` means D3, `0x00` means D0. If they are still off, AppleALC did not
+publish the pin config. As a one-boot check, set them by hand:
 
 ```sh
 for n in 0x02 0x03 0x14 0x17 0x12; do alc-verb $n 0x705 0; done
@@ -237,8 +249,9 @@ alc-verb 0x14 0x70C 0x02
 alc-verb 0x14 0x707 0x40
 ```
 
-If sound returns, rebuild `SimpleHDA`; the build step writes the same
-verbs into `AppleHDAHardwareConfigDriver`.
+If sound returns, fix AppleALC's `HDAConfigDefault` entry (or the
+`patchPinConfig` path). Do not seed the values into SimpleHDA; that
+reintroduces the cross-build and hides the real failure.
 
 ### Alternate audio driver (VoodooHDA)
 

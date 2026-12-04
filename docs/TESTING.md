@@ -9,7 +9,7 @@ unit.
 
 | Subsystem | Expected | Status |
 |---|---|---|
-| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `06-verify.py` passes | **Verified in CI** |
+| Build (ACPI + kexts + EFI) | all SSDTs compile, every kext builds, `06-verify.py` passes | **Last CI build passed**; the audio ownership split needs a rebuild |
 | OpenCore boot | picker appears, recovery starts, ACPI loads without `AE_ALREADY_EXISTS` | **Pass** with `macOS Base System` |
 | Graphics / Metal | Iris Xe accelerated, Metal supported | **Recovery only**. The display works, but acceleration is absent |
 | Internal display / brightness | 1920×1080 eDP, PNLF + BrightnessKeys | **Display pass**; brightness not tested |
@@ -25,8 +25,8 @@ unit.
 | NVMe / camera | NVMe I/O, UVC camera | Not tested |
 | Fingerprint | BCM58200 | Unsupported (Linux only) |
 
-Boot the USB installer first, then the installed system. Keep a known-good EFI
-on a second USB stick. Record `pass / partial / fail` and attach evidence.
+Boot the USB installer first, then the installed system. Record
+`pass / partial / fail` and attach evidence.
 
 ## Boot
 
@@ -113,7 +113,7 @@ sudo log show --last boot | grep -iE 'AppleALC|SimpleHDA'
 | Headset mic | combo jack mic works |
 | Layout | `layout-id` and `apple-layout-id` 93 in `DeviceProperties` |
 | Audio after wake | speakers still work; EAPD `0x02` and pin output `0x40` |
-| SimpleHDA | version 1.0.4, `SimpleHDAState` reports the stack registered |
+| SimpleHDA | version 1.0.3, `SimpleHDAState` reports the stack registered |
 
 Wake regression:
 
@@ -123,9 +123,21 @@ alc-verb 0x14 0x0F0C 0   # expect 0x02 (EAPD on)
 alc-verb 0x14 0x0F07 0   # expect 0x40 (speaker pin out)
 ```
 
-SimpleHDA 1.0.4 hooks `performPowerStateChange` and replays the wake verbs
-in the kext; if EAPD is `0x00` after wake the hook did not install, so check
-`log show --last boot | grep SimpleHDA` for `wake hook`.
+AppleALC owns the wake path: its `performPowerStateChange` hook records
+sleep and replays `initializePinConfigDefaultFromOverride` on the first
+idle/active transition. If EAPD is `0x00` after wake, check the AppleALC
+route installation before touching SimpleHDA:
+
+```sh
+ioreg -rc AppleALC | grep alc-applehda-hooks    # want "installed"
+sudo log show --last boot | grep -iE 'AppleALC.*(failed|power change)|SimpleHDAState'
+```
+
+`alc-applehda-hooks = installed` means all four AppleHDA hooks were routed.
+`failed` or absent means the route patch did not apply; check the
+`failed to install one or more AppleHDA hooks` log line. SimpleHDA should
+only report `SimpleHDAState = stack-registered` with version 1.0.3; it has
+no wake hook.
 
 ## Wireless
 
@@ -177,8 +189,8 @@ pmset sleepnow
 
 Test one hour first, then overnight. The reference only proved 30 minutes, and
 lid-triggered sleep, multi-hour sleep and sleep with the charger connected are
-still unproven on this model. `LID0._PRW` arms lid wake; `SSDT-LIDWAKE` is the
-experimental table, and `-s0ixecwake` the heavier mode.
+still unproven on this model. `LID0._PRW` arms lid wake; `-s0ixecwake` is the
+heavier EC-wake mode and stays off.
 
 ## USB / storage / camera
 

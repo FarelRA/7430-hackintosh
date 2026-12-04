@@ -150,9 +150,23 @@ def check_config() -> int:
             for personality in alc_data.get("IOKitPersonalities", {}).values()
             for entry in personality.get("HDAConfigDefault", [])
         ]
-        if any(entry.get("CodecID") == AUDIO_CODEC_ID
-               and entry.get("LayoutID") == AUDIO_LAYOUT for entry in entries):
+        alc_entry = next(
+            (entry for entry in entries
+             if entry.get("CodecID") == AUDIO_CODEC_ID
+             and entry.get("LayoutID") == AUDIO_LAYOUT),
+            None,
+        )
+        if alc_entry is not None:
             print(f"  ok   AppleALC has ALC289 layout {AUDIO_LAYOUT} pin data")
+            # The runtime AppleALC entry must carry the pin-output enables
+            # and the wake replay, not only the boot config.
+            pin_output = b"\x01G\x07@\x01w\x07@\x02\x17\x07@"
+            wake = alc_entry.get("WakeConfigData", b"")
+            if pin_output in alc_entry.get("ConfigData", b"") and pin_output in wake:
+                print("  ok   AppleALC ALC289 pin data includes output enables and wake replay")
+            else:
+                fail = True
+                print("  FAIL AppleALC ALC289 pin data lacks output enables or wake replay")
         else:
             fail = True
             print(f"  FAIL AppleALC has no ALC289 layout {AUDIO_LAYOUT} pin data")
@@ -160,17 +174,27 @@ def check_config() -> int:
         fail = True
         print("  FAIL AppleALC.kext Info.plist is missing")
 
+    # Release builds compile DBGLOG out. The IORegistry property key and the
+    # SYSLOG failure string both survive in the shipped binary and prove the
+    # runtime AppleHDA route patch was applied.
+    alc_bin = kext_dir / "AppleALC.kext" / "Contents" / "MacOS" / "AppleALC"
+    alc_image = alc_bin.read_bytes() if alc_bin.is_file() else b""
+    if (b"alc-applehda-hooks" in alc_image
+            and b"failed to install one or more AppleHDA hooks" in alc_image):
+        print("  ok   AppleALC carries the runtime AppleHDA route patch")
+    else:
+        fail = True
+        print("  FAIL AppleALC is missing the runtime AppleHDA route patch")
+
     shda = kext_dir / "SimpleHDA.kext" / "Contents" / "MacOS" / "SimpleHDA"
     if shda.is_file():
         image = shda.read_bytes()
-        stale = [name for name in (b"layout69.xml.zlib", b"layout143.xml.zlib")
-                 if name in image]
-        power = b"ALC289 1028:0B0C layout 93 speaker power"
-        if b"layout93.xml.zlib" in image and not stale and power in image:
-            print("  ok   SimpleHDA payload carries layout 93 and speaker power")
-        else:
+        seeded = b"ALC289 1028:0B0C layout 93 speaker power"
+        if seeded in image:
             fail = True
-            print("  FAIL SimpleHDA payload lacks layout 93 or speaker power")
+            print("  FAIL SimpleHDA still carries seeded ALC289 policy")
+        else:
+            print("  ok   SimpleHDA carries no ALC289 policy (AppleHDA restore only)")
     else:
         fail = True
         print("  FAIL SimpleHDA executable is missing")

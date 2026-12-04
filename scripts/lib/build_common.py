@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 from .cli import die, run
+from .patch_series import PatchConventionError, check_project, read_series
 from .paths import ROOT, SRC, VENDOR, OUT
 
 DEPS = VENDOR
@@ -24,14 +25,19 @@ REPOS = [
 # Feature series. Each project keeps its own ordered `series` file.
 WEX_SERIES = SRC / "patches" / "whateverxe" / "series"
 PS2_SERIES = SRC / "patches" / "voodoops2" / "series"
-SIMPLEHDA_SERIES = SRC / "patches" / "simplehda" / "series"
+APPLEALC_SERIES = SRC / "patches" / "applealc" / "series"
+# SimpleHDA is deliberately unpatched: it only restores AppleHDA. All
+# ALC289 layout, pin and wake policy belongs to AppleALC. Reset it anyway so
+# a tree that still has the retired build-time seed cannot leak into a build.
+RESET_REPOS = ["SimpleHDA"]
 PATCHED_REPOS = [("WhateverXe", WEX_SERIES), ("VoodooPS2", PS2_SERIES),
-                 ("SimpleHDA", SIMPLEHDA_SERIES)]
+                 ("AppleALC", APPLEALC_SERIES)]
 
 # Boot arguments the built WhateverXe image must contain.
 WEX_FLAGS = [
     b"wex-s0-csb-resync", b"wex-edp-keep", b"wex-tgl-gpurec",
     b"wex-tgl-gpurec-halt", b"wex-tgl-stampfix", b"wex-va-nullguard",
+    b"wex-fence-kick",
 ]
 
 
@@ -42,15 +48,17 @@ def reset_source(repo: Path) -> None:
 
 
 def apply_series(repo: Path, series: Path) -> None:
-    if not series.is_file():
-        die(f"missing patch series {series}")
-    for line in series.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        patch = series.parent / line
-        if not patch.is_file():
-            die(f"missing patch {patch}")
+    try:
+        entries = read_series(series)
+    except PatchConventionError as exc:
+        die(str(exc))
+
+    errors = check_project(series.parent)
+    if errors:
+        die("\n".join(errors))
+
+    for entry in entries:
+        patch = series.parent / entry
         print(f"  applying {patch.relative_to(ROOT)}")
         run(["git", "-C", str(repo), "apply", "--whitespace=nowarn", str(patch)],
             err=f"{patch.relative_to(ROOT)} does not apply")

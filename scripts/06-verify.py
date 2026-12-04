@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sanity checks for the ACPI pack, the config and the assembled EFI.
+"""Sanity checks for repository conventions, ACPI, config and the EFI.
 
 Exit codes: 0 pass, 1 fail, 2 pass with a placeholder SMBIOS serial.
 """

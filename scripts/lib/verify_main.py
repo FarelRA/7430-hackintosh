@@ -12,6 +12,7 @@ from .verify_acpi import check_acpi_renames
 from .verify_amfi import check_amfi_anchor
 from .verify_amfipass import check_amfipass
 from .verify_config import CFG, check_config
+from .verify_conventions import check_conventions
 from .verify_layout import check_layout
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1]
@@ -61,6 +62,13 @@ def main(description: str) -> int:
             return 1
     else:
         note(f"no {dsdt} dump; cannot verify rename uniqueness")
+
+    print("== repository conventions ==")
+    for passed, message in check_conventions():
+        if passed:
+            ok(message)
+        else:
+            bad(message)
 
     print("== config.plist ==")
     if CFG.is_file():

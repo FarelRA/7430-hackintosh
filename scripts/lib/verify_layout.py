@@ -4,7 +4,6 @@ from __future__ import annotations
 from pathlib import Path
 
 LAYOUT = (
-    "EFI/BOOT/BOOTx64.efi",
     "EFI/OC/OpenCore.efi",
     "EFI/OC/Drivers/OpenRuntime.efi",
 )

@@ -10,6 +10,7 @@ from .build_common import (
     DEPS,
     KEXTS_OUT,
     PATCHED_REPOS,
+    RESET_REPOS,
     link_sdk,
     reset_source,
 )
@@ -121,6 +122,12 @@ def main(description: str) -> int:
         clean()
     KEXTS_OUT.mkdir(parents=True, exist_ok=True)
     DD.mkdir(parents=True, exist_ok=True)
+
+    for name in RESET_REPOS:
+        repo = DEPS / name
+        if repo.is_dir():
+            print(f"[03] reset {name} to the pinned commit")
+            reset_source(repo)
 
     for name, series in PATCHED_REPOS:
         repo = DEPS / name

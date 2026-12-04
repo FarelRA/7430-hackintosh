@@ -23,7 +23,7 @@ differs from them.
 | Area | Ruling | Source |
 |---|---|---|
 | ACPI | ours | own SSDTs; their `MaLd0n.aml` is a whole-DSDT replacement |
-| Audio | ours | AppleALC layout 93 + SimpleHDA (seeded) |
+| Audio | ours | AppleALC layout 93 + SimpleHDA (runtime hooks) |
 | Wi-Fi driver + flags | ours | ForbiddenItlwm beta.1; throughput first, AirDrop shares the router channel |
 | USB | ours | `XHCI-unsupported` (`AppleUSBXHCISPT`) + `USBToolBox` + `UTBDefault`; no custom map |
 | xHCI binding | ours | focused `AppleUSBXHCISPT` 600-series personality |
@@ -34,7 +34,7 @@ differs from them.
 | SIP | ours | `0x803` |
 | Sleep default | **ours** | sleep **enabled**; upstream ships `disablesleep 1` |
 | Experimental flags | **ours** | all non-test S0ix/AirDrop experimental flags plus WPA3 on |
-| Shared-ESP safety | **theirs** | `fsck_msdos -n` + backup guidance |
+| Shared-ESP safety | **theirs** | read-only `fsck_msdos -n`; no backup copies |
 | Lid wake | ours | `LID0._PRW`; no `-s0ixecwake` |
 | SMBIOS | ours | `04-personalize.py` outside the repo |
 | DeviceProperties | merged | ours + their ISH |
@@ -132,9 +132,10 @@ Reference A replaces the DSDT with Olarila's `MaLd0n.aml` and adds
 Reference A runs VoodooHDA in `/Library/Extensions`. We keep AppleALC layout
 `93` (the 7430's ALC289 `1028:0B0C` layout, verified on this model in
 SimpleHDA issue #6) + SimpleHDA in the EFI: native, survives updates, no SIP
-relaxation. The build seeds AppleALC's layout 93 and `Platforms93` into
-SimpleHDA's payload, plus a `HDAConfigDefault` entry that turns on the
-speaker amp (EAPD), powers the output widgets and enables pin `0x14`.
+relaxation. SimpleHDA only restores the AppleHDA binary and resources.
+AppleALC owns the layout, the `PathMapID 289` platform graph, the
+`HDAConfigDefault` pin/EAPD data and the `performPowerStateChange` wake
+replay, and hooks the runtime-registered AppleHDA before it starts.
 VoodooHDA stays documented as the alternate driver.
 
 ### Input
@@ -181,7 +182,7 @@ The rulings cover all seven Reference A docs (`ACPI`, `BIOS`, `BOOT-ARGS`,
 
 | Item | Where it landed |
 |---|---|
-| Shared ESP corruption (`FSCK0000.000`), read-only `fsck_msdos -n` and EFI backup | INSTALL, TROUBLESHOOTING |
+| Shared ESP corruption (`FSCK0000.000`) and read-only `fsck_msdos -n` | INSTALL, TROUBLESHOOTING |
 | Lid event path `EC _Q66 → NEVT → EV3 → BTNV → GFX0.GLID → Notify(LID0)` | TROUBLESHOOTING |
 | `-ddvoff`, `-ddvdbg`, `ddvdelay`, `ddvms`; 60 s first poll, own workloop | DESIGN, TROUBLESHOOTING |
 | `DeepIdleInputWake` keyboard/trackpad Deep Idle wake | DESIGN, TESTING |

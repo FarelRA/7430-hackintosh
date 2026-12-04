@@ -57,7 +57,8 @@ re-dump the DSDT and re-run verify.
 
 Builds every kext from the pinned source commit. `--only NAME` builds one
 step, `--clean` removes previous build output, and `--jobs N` sets the
-parallel job count (default: CPU count). The AppleALC layout step is included:
+parallel job count (default: CPU count). AppleALC is built with the runtime
+hook series from `src/patches/applealc/`; SimpleHDA is left unpatched:
 
 | Output | Source | Note |
 |---|---|---|
@@ -67,12 +68,12 @@ parallel job count (default: CPU count). The AppleALC layout step is included:
 | `BlueToolFixup.kext` | acidanthera/BrcmPatchRAM | |
 | `VoodooPS2Controller.kext` | acidanthera/VoodooPS2 + `src/patches/voodoops2/input/ps2-shutdown-state-fix.patch` | keyboard survives a warm restart |
 | `VoodooInput.kext` | acidanthera/VoodooInput | one standalone copy, loaded before VoodooI2C/VoodooPS2 |
-| `AppleALC.kext` | acidanthera/AppleALC | ALC289 pin data for layout 93 |
+| `AppleALC.kext` | acidanthera/AppleALC + `src/patches/applealc/` | ALC289 layout, pin data and wake hooks for layout 93 |
 | `VoodooI2C.kext` + `VoodooI2CHID.kext` | VoodooI2C/VoodooI2C | VoodooGPIO TigerLake-LP `start()` fix applied here |
 | `VoodooInjector.kext` | Qonfused/VoodooInjector + `src/kexts/voodooinjector/Info.plist` | ALPS + Wacom personalities |
 | `IntelBluetoothFirmware.kext` | OpenIntelWireless | AX211 firmware |
 | `ForbiddenItlwm.kext` + `BTLEAdvFixup.kext` | retropineaple/ForbiddenItlwm | Tahoe build |
-| `SimpleHDA.kext` | laobamac/SimpleHDA | restores AppleHDA on Tahoe |
+| `SimpleHDA.kext` | laobamac/SimpleHDA | restores the AppleHDA binary and resources on Tahoe; no ALC289 policy |
 | `IntelHybridCores.kext` | rodgod-rr/IntelHybridCores | P/E scheduler |
 | `SMCDellDDV.kext` | `src/kexts/smcdellddv` | Dell WMI fan/temperature |
 | `AMFIAnchor.kext` + injector | b00t0x/AMFIAnchor | injector is codeless |
@@ -155,7 +156,9 @@ warning into a failure. The CI step accepts 2 explicitly.
 
 1. Format the USB stick as **FAT32** with an `EFI` partition.
 2. Copy `out/EFI/EFI` to the root of the stick, so the layout is
-   `EFI/BOOT/BOOTx64.efi` and `EFI/OC/...`.
+   `EFI/OC/OpenCore.efi` and the rest of `EFI/OC/...`. There is no
+   `EFI/BOOT` fallback; boot OpenCore directly from the firmware boot menu
+   (`EFI/OC/OpenCore.efi`).
 3. Boot the stick from the Dell F12 menu. Set the BIOS options in
    [BIOS](BIOS.md) first; C-States and Lid Switch matter.
 4. Check the picker and the installer. `boot-args` is quiet by default; add
@@ -165,11 +168,10 @@ warning into a failure. The CI step accepts 2 explicitly.
    there.
 
    If you dual-boot Linux from the same ESP (for example with Limine), check it
-   read-only before and after copying and keep a backup:
+   read-only before and after copying:
 
    ```sh
    sudo fsck_msdos -n /dev/disk0s1       # macOS; Linux: sudo fsck.fat -n /dev/nvme0n1p1
-   sudo cp -R /Volumes/ESP/EFI /Volumes/BACKUP/EFI-$(date +%F)
    ```
 
    A corrupted shared ESP can rename kext files to `FSCK0000.000` and cause a
@@ -223,10 +225,12 @@ that WindowServer uses when it maps the re-signed Metal driver. The pinned
 
 ### Audio
 
-macOS 26 dropped `AppleHDA.kext`; `SimpleHDA.kext` restores the native stack
-and AppleALC supplies the ALC289 pin data for layout `93`. The build replaces
-SimpleHDA's stock layout 93 with AppleALC's ALC289 layout and merges
-`PathMapID 289` into the payload's `Platforms.xml`. Load order is
+macOS 26 dropped `AppleHDA.kext`; `SimpleHDA.kext` restores the native stack.
+The ownership split is strict: SimpleHDA carries the AppleHDA binary,
+resources, HAL and localization, while AppleALC owns layout `93`,
+`PathMapID 289`, the ALC289 pin/EAPD data and the wake replay. AppleALC
+hooks the runtime-registered AppleHDA before it starts; the build does not
+modify SimpleHDA's payload, layout or signature. Load order is
 `Lilu → AppleALC → SimpleHDA`, and `Kernel > Quirks >
 DisableLinkeditJettison` must be `true` (it already is).
 

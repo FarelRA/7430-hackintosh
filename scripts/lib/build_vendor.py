@@ -1,24 +1,19 @@
 """Upstream kext builds driven by Xcode or the vendor build scripts."""
 from __future__ import annotations
 
-import hashlib
-import json
 import plistlib
 import shutil
-import subprocess
-import zlib
 
 from .build_common import (
+    APPLEALC_SERIES,
     DEPS,
     KEXTS_OUT,
     PS2_SERIES,
-    SIMPLEHDA_SERIES,
     apply_series,
     build_xcode,
     die,
     ensure_lilu_dev,
 )
-from .efi_constants import AUDIO_LAYOUT
 from .paths import SRC
 
 
@@ -152,6 +147,10 @@ def build_amfipass() -> None:
 
 
 def build_applealc(jobs: int) -> None:
+    # AppleALC owns every ALC289 policy hook. The series makes the runtime
+    # AppleHDA route installation independent of kext load order and uses
+    # long jumps so the hooks remain chainable.
+    apply_series(DEPS / "AppleALC", APPLEALC_SERIES)
     build_xcode("AppleALC", DEPS / "AppleALC" / "AppleALC.xcodeproj", "AppleALC", jobs)
 
 
@@ -198,150 +197,8 @@ def build_intelbluetooth(jobs: int) -> None:
                 "IntelBluetoothFirmware", jobs)
 
 
-def _resource_plist(data: bytes) -> dict:
-    """Decode AppleALC's bare XML dict resource."""
-    return plistlib.loads(
-        b'<?xml version="1.0" encoding="UTF-8"?>\n'
-        b'<plist version="1.0">\n'
-        + zlib.decompress(data)
-        + b'\n</plist>\n'
-    )
-
-
-def _hda_verb(nid: int, verb: int, payload: int) -> bytes:
-    """Pack one HDA verb the way AppleHDA's ConfigData expects it."""
-    return ((nid << 20) | (verb << 8) | payload).to_bytes(4, "big")
-
-
-def seed_simplehda_speaker_power() -> None:
-    """Give the restored AppleHDA the ALC289 init verbs it never gets.
-
-    AppleALC's pin-config hook does not run against SimpleHDA's embedded
-    AppleHDA, so the codec falls back to its BIOS defaults. Those leave the
-    speaker amp (EAPD) off and the output widgets in D3, which is silent
-    even though the stream runs. Seed the hardware-config table that
-    AppleHDA reads at codec init instead of fixing it by hand with alc-verb.
-    """
-    bundle = (DEPS / "SimpleHDA" / "Resources" / "AppleHDA.kext" /
-              "Contents" / "PlugIns" / "AppleHDAHardwareConfigDriver.kext")
-    info_path = bundle / "Contents" / "Info.plist"
-    if not info_path.is_file():
-        die("SimpleHDA AppleHDA hardware config driver is missing")
-
-    verbs = []
-    # Speaker/headphone amp enable (EAPD), then the pin output drivers.
-    # AppleHDA runs each ConfigData verb with the node temporarily powered
-    # and restores the old power state afterwards, so a 0x705 verb cannot
-    # keep widgets in D0; AFGLowPowerState does that. The BIOS pin configs
-    # are left alone because they already match layout 93's paths.
-    for nid in (0x14, 0x17, 0x21):
-        verbs.append(_hda_verb(nid, 0x70C, 0x02))
-    for nid in (0x14, 0x17, 0x21):
-        verbs.append(_hda_verb(nid, 0x707, 0x40))
-    config_data = b"".join(verbs)
-
-    with open(info_path, "rb") as f:
-        info = plistlib.load(f)
-    personality = info["IOKitPersonalities"]["HDA Hardware Config Resource"]
-    defaults = personality["HDAConfigDefault"]
-    defaults[:] = [
-        entry for entry in defaults
-        if not (entry.get("CodecID") == 283902601 and
-                entry.get("LayoutID") == AUDIO_LAYOUT)
-    ]
-    defaults.append({
-        # 3 is the state AppleHDA needs to power the widgets up on stream
-        # start; 0 leaves them in D3 and the speakers silent. Watch the
-        # HDEF interrupt rate for the issue #6 storm.
-        "AFGLowPowerState": b"\x03\x00\x00\x00",
-        "CodecID": 283902601,
-        "FuncGroup": 1,
-        "LayoutID": AUDIO_LAYOUT,
-        "Comment": "FarelRA - ALC289 1028:0B0C layout 93 speaker power",
-        "ConfigData": config_data,
-        "WakeConfigData": config_data,
-        "WakeVerbReinit": True,
-    })
-    with open(info_path, "wb") as f:
-        plistlib.dump(info, f, fmt=plistlib.FMT_XML)
-
-    # The plugin's Info.plist is sealed by its own signature, so re-sign it
-    # before the outer AppleHDA bundle is sealed again below.
-    subprocess.run(
-        ["codesign", "--force", "--sign", "-",
-         "--preserve-metadata=entitlements", str(bundle)],
-        check=True,
-    )
-
-
-def seed_simplehda_layout() -> None:
-    """Teach the restored AppleHDA the verified ALC289 layout.
-
-    SimpleHDA serves AppleHDA resources from its own embedded payload, so
-    AppleALC's layout hook never sees them. Copy AppleALC's ALC289 layout
-    and merge the matching PathMap into Platforms.xml. The stock payload
-    has a layout 93 for a different codec, so replacing it is required.
-    """
-    alc = DEPS / "AppleALC" / "Resources" / "ALC289"
-    resources = (DEPS / "SimpleHDA" / "Resources" / "AppleHDA.kext" /
-                 "Contents" / "Resources")
-    layout = alc / f"layout{AUDIO_LAYOUT}.xml.zlib"
-    platforms_fragment = alc / f"Platforms{AUDIO_LAYOUT}.xml.zlib"
-    if not layout.is_file() or not platforms_fragment.is_file():
-        die(f"AppleALC did not produce the ALC289 layout {AUDIO_LAYOUT} resources")
-    if not (resources / "Platforms.xml.zlib").is_file():
-        die("SimpleHDA AppleHDA resources are missing")
-
-    layout_doc = _resource_plist(layout.read_bytes())
-    refs = {ref["PathMapID"] for ref in layout_doc.get("PathMapRef", [])}
-    if not refs:
-        die(f"ALC289 layout {AUDIO_LAYOUT} has no PathMapRef")
-
-    shutil.copy2(layout, resources / layout.name)
-
-    platforms_path = resources / "Platforms.xml.zlib"
-    with open(platforms_path, "rb") as f:
-        platforms = plistlib.loads(zlib.decompress(f.read()))
-    fragment = _resource_plist(platforms_fragment.read_bytes())
-    known = {entry.get("PathMapID") for entry in platforms.get("PathMaps", [])}
-    for entry in fragment.get("PathMaps", []):
-        if entry.get("PathMapID") in refs and entry.get("PathMapID") not in known:
-            platforms["PathMaps"].append(entry)
-            known.add(entry.get("PathMapID"))
-    missing = refs - known
-    if missing:
-        die(f"Platforms.xml is missing PathMapID(s) {sorted(missing)}")
-    with open(platforms_path, "wb") as f:
-        f.write(zlib.compress(plistlib.dumps(platforms)))
-
-    seed_simplehda_speaker_power()
-
-    # The payload is Apple-signed, and adding a resource invalidates the
-    # bundle seal that SimpleHDA verifies. Re-sign the outer bundle ad hoc;
-    # its nested code signatures remain valid.
-    bundle = resources.parents[1]
-    subprocess.run(
-        ["codesign", "--force", "--sign", "-",
-         "--preserve-metadata=entitlements", str(bundle)],
-        check=True,
-    )
-
-    # SimpleHDA verifies the final payload against this manifest before
-    # building. Regenerate it after the resource changes and re-sign so the
-    # checks cover what is actually embedded.
-    manifest_path = DEPS / "SimpleHDA" / "Resources" / "AppleHDA.json"
-    with open(manifest_path, "rb") as f:
-        manifest = json.load(f)
-    manifest["files"] = {
-        path.relative_to(bundle).as_posix(): hashlib.sha256(
-            path.read_bytes()).hexdigest()
-        for path in sorted(bundle.rglob("*")) if path.is_file()
-    }
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        f.write(json.dumps(manifest, indent=2) + "\n")
-
-
 def build_simplehda(jobs: int) -> None:
-    apply_series(DEPS / "SimpleHDA", SIMPLEHDA_SERIES)
-    seed_simplehda_layout()
+    # SimpleHDA restores the AppleHDA binary and resources only. It is not
+    # patched and carries no ALC289 policy: no layout seed, no pin verbs, no
+    # power hook. AppleALC applies all of that at runtime.
     build_xcode("SimpleHDA", DEPS / "SimpleHDA" / "SimpleHDA.xcodeproj", "SimpleHDA", jobs)

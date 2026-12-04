@@ -1,0 +1,20 @@
+diff --git a/Resources/PinConfigs.kext/Contents/Info.plist b/Resources/PinConfigs.kext/Contents/Info.plist
+index 8dd7698..3a41b64 100644
+--- a/Resources/PinConfigs.kext/Contents/Info.plist
++++ b/Resources/PinConfigs.kext/Contents/Info.plist
+@@ -10432,13 +10432,13 @@
+ 					<key>CodecID</key>
+ 					<integer>283902601</integer>
+ 					<key>ConfigData</key>
+-					<data>ASccIAEnHQEBJx6mAScfkAE3HPABNx0AATceAAE3H0ABRxxAAUcdAQFHHhcBRx+QAUcMAgFnHPABZx0AAWceAAFnH0ABdxxgAXcdIQF3HhEBdx+QAXcMAgGHHPABhx0AAYceAAGHH0ABlxxwAZcdEAGXHosBlx8CAacc8AGnHQABpx4AAacfQAG3HPABtx0AAbceAAG3H0AB1xzwAdcdAAHXHgAB1x9AAecc8AHnHQAB5x4AAecfQAIXHDACFx0QAhceKwIXHwICFwwC</data>
++					<data>ASccIAEnHQEBJx6mAScfkAE3HPABNx0AATceAAE3H0ABRxxAAUcdAQFHHhcBRx+QAUcMAgFnHPABZx0AAWceAAFnH0ABdxxgAXcdIQF3HhEBdx+QAXcMAgGHHPABhx0AAYceAAGHH0ABlxxwAZcdEAGXHosBlx8CAacc8AGnHQABpx4AAacfQAG3HPABtx0AAbceAAG3H0AB1xzwAdcdAAHXHgAB1x9AAecc8AHnHQAB5x4AAecfQAIXHDACFx0QAhceKwIXHwICFwwCAUcHQAF3B0ACFwdA</data>
+ 					<key>FuncGroup</key>
+ 					<integer>1</integer>
+ 					<key>LayoutID</key>
+ 					<integer>93</integer>
+ 					<key>WakeConfigData</key>
+-					<data>AUcMAgIXDAI=</data>
++					<data>AUcMAgF3DAICFwwCAUcHQAF3B0ACFwdA</data>
+ 					<key>WakeVerbReinit</key>
+ 					<true/>
+ 				</dict>
