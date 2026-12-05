@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "whateverxe-graphics-tahoe-impostor-0.4.6",
-  "description": "Force the MTLDriver path in WhateverXe Graphics impostor.dylib and remove the per-render-pass dladdr/strlen/strcmp caller check.",
+  "description": "Replace the per-render-pass dladdr/strlen/strcmp caller check in impostor.dylib's _render/_renderPass with the bundle's precise shared-cache predicate (_xe_inSharedCache). Only callers outside the dyld shared cache (the Tiger Lake driver) get the old-layout descriptor copy and the 0xd0 fixup; Metal.framework/CoreDisplay callers keep the real descriptor.",
   "release": {
     "name": "whateverxe-graphics",
     "tag": "v0.4.6",
@@ -15,7 +15,7 @@
     "dylib_path": "Library/GPUBundles/AppleIntelTGLGraphicsMTLDriver.bundle/Contents/MacOS/impostor.dylib",
     "size": 29696,
     "sha256": "cd415a30e111d9ad48e6dd1936d848c1e809821aa3770c93ae7c759a4454567c",
-    "patched_sha256": "e60b7c86b4b699350843a39a9121cb1539034081969733d3d8ea6002b4101a95",
+    "patched_sha256": "15d85f4c2997d9dfffc59fa9712ffa001c226c26e740dac2e64196920a618703",
     "macho": {
       "magic": "0xfeedfacf",
       "cputype": "0x01000007",
@@ -25,9 +25,9 @@
   },
   "patches": [
     {
-      "id": "render-force-mtl-driver",
+      "id": "render-shared-cache-dispatch",
       "function": "_render",
-      "description": "Skip the caller-path check and jump straight to the 0xd0 field fixup.",
+      "description": "Call _xe_inSharedCache with the caller return address; jump to 0x1650 (real descriptor) for shared-cache callers, otherwise to 0x1601 for the driver descriptor/TLS fixup.",
       "file_offset": 5549,
       "file_offset_hex": "0x15ad",
       "vmaddr": "0x15ad",
@@ -35,16 +35,18 @@
       "branch_target_hex": "0x1601",
       "length": 84,
       "original_sha256": "72b7c44970aa85e2d6e5eca5b9acdda027e32c41ec2c2d7819ec3ed65cf4ab2f",
-      "patched_sha256": "470ec646df44b712d64afd61dbc033cdecb29965e726c1c7ccfc10a58a708ef0",
+      "patched_sha256": "dbaf776e34f7379a41f17901923c6c0a13a4dc080d20b3dd0cc92558052a1801",
       "context_before_hex": "4c89f6ff104989c7",
       "context_after_hex": "4d8ba7e000000041",
       "original_hex": "488b7d080f57c00f2945d00f2945c0488d75c0e8a202000085c00f95c04c8b65c04d85e40f95c120c180f90175754c89e7e8020300004883f8537667498d3c044883c7ac488d35a7040000e8e202000085c0754f",
-      "patched_hex": "e94f00000090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090"
+      "patched_hex": "488b7d08e8dafaffff84c00f8592000000e93e0000009090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090",
+      "skip_target": "0x1650",
+      "skip_target_hex": "0x1650"
     },
     {
-      "id": "render-pass-force-mtl-driver",
+      "id": "render-pass-shared-cache-dispatch",
       "function": "_renderPass",
-      "description": "Skip the caller-path check and jump straight to the descriptor/TLS copy.",
+      "description": "Call _xe_inSharedCache with the caller return address; jump to 0x170c (real descriptor) for shared-cache callers, otherwise to 0x16d8 for the driver descriptor/TLS fixup.",
       "file_offset": 5764,
       "file_offset_hex": "0x1684",
       "vmaddr": "0x1684",
@@ -52,11 +54,13 @@
       "branch_target_hex": "0x16d8",
       "length": 84,
       "original_sha256": "2a95fb82b5602fcd27c2bc4b98a1451e124b580e37ad311dd5f0daa478c0af68",
-      "patched_sha256": "470ec646df44b712d64afd61dbc033cdecb29965e726c1c7ccfc10a58a708ef0",
+      "patched_sha256": "a5255ec8ae9b7e0083365f73c2bde4b2bfb6f835524fa98dec950b820ab4e910",
       "context_before_hex": "15df1b00004889c3",
       "context_after_hex": "488d3d611a0000ff",
       "original_hex": "488b7d080f57c00f2945e00f2945d0488d75d0e8cb01000085c00f95c04c8b75d04d85f60f95c120c180f901755a4c89f7e82b0200004883f853764c498d3c064883c7ac488d35d0030000e80b02000085c07534",
-      "patched_hex": "e94f00000090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090"
+      "patched_hex": "488b7d08e803faffff84c00f8577000000e93e0000009090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090",
+      "skip_target": "0x170c",
+      "skip_target_hex": "0x170c"
     }
   ],
   "validation": {
@@ -76,6 +80,7 @@
         "symbol": "_dladdr",
         "stub_address": "0x1867"
       }
-    ]
+    ],
+    "shared_cache_predicate": "_xe_inSharedCache"
   }
 }

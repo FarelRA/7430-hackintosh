@@ -96,8 +96,9 @@ it is staged from the pinned archive instead of compiled.
 ```
 
 This extracts the pinned WhateverXe Graphics package, patches the Tahoe
-`impostor.dylib` to remove the per-render-pass `dladdr` caller check, signs the
-Metal driver bundle with the AMFI anchor, and writes `out/graphics/`:
+`impostor.dylib` to replace the per-render-pass `dladdr` caller check with the
+bundle's `_xe_inSharedCache` predicate, signs the Metal driver bundle with the
+AMFI anchor, and writes `out/graphics/`:
 
 - `AppleIntelTGLGraphicsMTLDriver.bundle`
 - `install.py`
@@ -218,10 +219,13 @@ The signed graphics payloads are installed **inside macOS**:
 Do not enable `WhateverGreen.kext` together with `WhateverXe.kext`. Keep AMFI
 enabled and load the AMFI stack in order: `Lilu`, `AMFIAnchor`,
 `AMFIAnchorInjector`, then `AMFIPass`. AMFIAnchor grants CoreTrust exec trust
-for the project CA. AMFIPass 1.4.1 patches the AMFI library-validation path
-that WindowServer uses when it maps the re-signed Metal driver. The pinned
-1.4.1 build needs `-amfipassbeta`, which is already in `boot-args`. Do not add
-`amfi=0x80`, `amfi_get_out_of_my_way=0x1` or `-amfipassoff`.
+for the project CA. The pinned AMFIPass 1.4.1 build needs `-amfipassbeta`,
+which is already in `boot-args`, but on macOS 26.7.3 it does not clear
+`cs_require_lv` by itself. `Kernel > Patch` therefore enables OCLP's
+`Disable Library Validation Enforcement` and `Disable _csr_check() in
+_vnode_check_signature` patches, which let WindowServer map the re-signed
+Metal driver. Do not add `amfi=0x80`, `amfi_get_out_of_my_way=0x1` or
+`-amfipassoff`.
 
 ### Audio
 

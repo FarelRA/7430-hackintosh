@@ -112,6 +112,50 @@ ACPI_PATCHES = [
     },
 ]
 
+# OCLP's non-``amfi=0x80`` library-validation path. AMFIPass 1.4.1 alone does
+# not clear ``cs_require_lv`` on macOS 26.7.3 (WindowServer still logs
+# ``mapping process is a platform binary, but mapped file is not`` and refuses
+# to map the re-signed MTL driver), so the same two kernel patches OCLP enables
+# are required. The first replaces ``cs_require_lv`` with ``return 0``; the
+# second forces the ``_csr_check`` result inside AMFI's
+# ``_vnode_check_signature`` to success.
+KERNEL_PATCHES = [
+    {
+        "Arch": "x86_64",
+        "Base": "_cs_require_lv",
+        "BaseSkip": 0,
+        "Comment": "Disable Library Validation Enforcement",
+        "Count": 0,
+        "Enabled": True,
+        "Find": b"",
+        "Identifier": "kernel",
+        "Limit": 0,
+        "Mask": b"",
+        "MaxKernel": "",
+        "MinKernel": "20.0.0",
+        "Replace": bytes.fromhex("b800000000c3"),
+        "ReplaceMask": b"",
+        "Skip": 0,
+    },
+    {
+        "Arch": "x86_64",
+        "Base": "__ZL22_vnode_check_signatureP5vnodeP5labeliP7cs_blobPjS5_ijPPcPm",
+        "BaseSkip": 0,
+        "Comment": "Disable _csr_check() in _vnode_check_signature",
+        "Count": 1,
+        "Enabled": True,
+        "Find": bytes.fromhex("01000000e80000000085c075"),
+        "Identifier": "com.apple.driver.AppleMobileFileIntegrity",
+        "Limit": 0,
+        "Mask": bytes.fromhex("ffffffffff00000000ffffff"),
+        "MaxKernel": "",
+        "MinKernel": "22.0.0",
+        "Replace": bytes.fromhex("01000000b80100000085c075"),
+        "ReplaceMask": b"",
+        "Skip": 0,
+    },
+]
+
 DRIVERS = ["OpenRuntime.efi", "ResetNvramEntry.efi", "OpenHfsPlus.efi"]
 TOOLS = ["OpenShell.efi"]
 

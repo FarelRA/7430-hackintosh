@@ -98,6 +98,38 @@ def check_config() -> int:
         fail = True
         print("  FAIL csr-active-config is", nvram["csr-active-config"].hex())
 
+    # AMFIPass 1.4.1 does not clear cs_require_lv on macOS 26.7.3 by itself.
+    # Without these two OCLP kernel patches WindowServer rejects the re-signed
+    # MTL driver with "mapping process is a platform binary, but mapped file
+    # is not" and Metal never loads.
+    required_patches = {
+        "Disable Library Validation Enforcement": (
+            "kernel",
+            "_cs_require_lv",
+            bytes.fromhex("b800000000c3"),
+        ),
+        "Disable _csr_check() in _vnode_check_signature": (
+            "com.apple.driver.AppleMobileFileIntegrity",
+            "__ZL22_vnode_check_signatureP5vnodeP5labeliP7cs_blobPjS5_ijPPcPm",
+            bytes.fromhex("01000000b80100000085c075"),
+        ),
+    }
+    patches = {entry.get("Comment"): entry for entry in data["Kernel"].get("Patch", [])}
+    bad_patches = []
+    for comment, (identifier, base, replace) in required_patches.items():
+        entry = patches.get(comment)
+        if (entry is None or not entry.get("Enabled")
+                or entry.get("Identifier") != identifier
+                or entry.get("Base") != base
+                or entry.get("Replace") != replace):
+            bad_patches.append(comment)
+    if bad_patches:
+        fail = True
+        for comment in bad_patches:
+            print("  FAIL missing or stale kernel patch:", comment)
+    else:
+        print("  ok   AMFI library-validation kernel patches enabled")
+
     boot_args = nvram.get("boot-args", "")
     required_flags = [
         "-amfipassbeta",

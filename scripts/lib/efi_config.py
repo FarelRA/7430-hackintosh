@@ -14,6 +14,7 @@ from .efi_constants import (
     GPU_PATH,
     ICE_LAKE_CPUID,
     ISH_PATH,
+    KERNEL_PATCHES,
     STOLEN_MEM_60MB,
 )
 
@@ -76,7 +77,7 @@ def apply_config(
 
     cfg["Kernel"]["Add"] = kernel_add
     cfg["Kernel"]["Block"] = []
-    cfg["Kernel"]["Patch"] = []
+    cfg["Kernel"]["Patch"] = [dict(entry) for entry in KERNEL_PATCHES]
     cfg["Kernel"]["Quirks"]["DisableLinkeditJettison"] = True
     cfg["Kernel"]["Quirks"]["ProvideCurrentCpuInfo"] = True
 

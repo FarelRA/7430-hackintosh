@@ -282,11 +282,13 @@ Graphics package: it runs `dladdr` on every Metal render pass
 (`IGRenderPass::initWithDescriptor`), which `sample`s as
 `dyld3::MachOLoaded::findClosestSymbol`. Upstream #147 measures it at about
 a fifth of WindowServer's active CPU time. `scripts/03-build-graphics.py`
-patches `impostor.dylib` in place: it forces the MTLDriver branch in `_render`
-and `_renderPass` and NOPs the `dladdr`/`strlen`/`strcmp` sequence, keeping the
-native call, descriptor/TLS copy and `0xd0` fixup. The bundle is re-sealed and
-signed, so it ships through the separate `build-graphics` workflow rather than
-the kext series.
+patches `impostor.dylib` in place: it replaces the `dladdr`/`strlen`/`strcmp`
+sequence with the bundle's precise `_xe_inSharedCache` predicate. Callers in
+the dyld shared cache (Metal.framework, CoreDisplay) get the real descriptor;
+only the Tiger Lake driver, which is outside the cache, gets the old-layout
+copy and the `0xd0` fixup. The native call, descriptor/TLS copy and `0xd0`
+fixup stay intact. The bundle is re-sealed and signed, so it ships through the
+separate `build-graphics` workflow rather than the kext series.
 
 The 7430's internal eDP panel (a Sharp `LQ140M1` on this unit) is an eDP 1.4
 **optional-link-rate** sink:
@@ -555,11 +557,14 @@ exist on this model; binding the compatible string there would do nothing.
 ### SIP
 
 `csr-active-config = 0x803`. This is what AMFIAnchor + WhateverXe-Graphics
-require. Keep AMFI enabled. The trust path is split in two: AMFIAnchor and its
-injector grant CoreTrust exec trust for the project CA, while AMFIPass 1.4.1
-patches the AMFI library-validation path used when WindowServer maps the
-re-signed Metal bundle. AMFIPass is loaded without a kernel range and needs
-`-amfipassbeta` on Darwin 24 and later. Do not add `amfi=0x80`.
+require. Keep AMFI enabled. AMFIAnchor and its injector grant CoreTrust exec
+trust for the project CA. AMFIPass 1.4.1 is loaded without a kernel range and
+needs `-amfipassbeta` on Darwin 24 and later, but on macOS 26.7.3 it does not
+clear `cs_require_lv` by itself: WindowServer still logs `mapping process is a
+platform binary, but mapped file is not` and refuses to map the re-signed
+Metal bundle. The EFI therefore also enables the two OCLP kernel patches
+`Disable Library Validation Enforcement` (`_cs_require_lv` -> `return 0`) and
+`Disable _csr_check() in _vnode_check_signature`. Do not add `amfi=0x80`.
 
 ### SMBIOS
 

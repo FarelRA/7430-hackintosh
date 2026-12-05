@@ -17,11 +17,31 @@ callq _strcmp                ; ".../AppleIntelTGLGraphicsMTLDriver"
 ```
 
 Only callers inside `AppleIntelTGLGraphicsMTLDriver` take the descriptor/TLS
-copy (`_renderPass`) or the `0xd0` field fixup (`_render`). On this machine
-that check runs on every Metal render pass and samples as
-`dyld3::MachOLoaded::findClosestSymbol`. The patched binary forces the
-MTLDriver branch and replaces the whole check with an unconditional jump plus
-NOPs. The native call, descriptor/TLS copy and `0xd0` fixup stay intact.
+copy (`_renderPass`) or the `0xd0` field fixup (`_render`); every other caller
+must receive the real descriptor. The check runs on every Metal render pass
+and samples as `dyld3::MachOLoaded::findClosestSymbol`.
+
+The patch replaces `dladdr`/`strlen`/`strcmp` with the bundle's precise
+shared-cache predicate, `_xe_inSharedCache`, which the installer already uses
+to patch `inDSC` in `descriptor.dylib`:
+
+```text
+movq  0x8(%rbp), %rdi        ; caller return address
+callq _xe_inSharedCache
+testb %al, %al
+jne   real_descriptor        ; shared-cache caller: return the real struct
+jmp   descriptor_fixup       ; driver caller: translate + 0xd0 fixup
+```
+
+This keeps the hot-path win (no `dladdr`, `strlen` or `strcmp`) without
+forcing the translation on Metal.framework. The native call, descriptor/TLS
+copy and `0xd0` fixup stay intact.
+
+Do **not** jump unconditionally to the fixup body. `_descriptorPrivate` would
+return the old-layout thread-local copy to Metal.framework's own serializer,
+which crashes WindowServer in `_MTLCreateRenderPipelineScriptFromDescriptor`
+(`createLinkedFunctions` / `createPipelineBufferDescriptorVector`) and leaves
+the panel black.
 
 There is no wrapper and no dylib injection. The patch is applied in place to
 the bundle from the pinned package.
@@ -37,7 +57,7 @@ the bundle from the pinned package.
 | Architecture | x86_64, `MH_DYLIB` |
 | Original size | 29696 bytes |
 | Original SHA-256 | `cd415a30e111d9ad48e6dd1936d848c1e809821aa3770c93ae7c759a4454567c` |
-| Patched SHA-256 | `e60b7c86b4b699350843a39a9121cb1539034081969733d3d8ea6002b4101a95` |
+| Patched SHA-256 | `15d85f4c2997d9dfffc59fa9712ffa001c226c26e740dac2e64196920a618703` |
 
 The spec is `src/graphics/impostor/patch.json`. The patcher verifies the
 package hash, the dylib hash, the Mach-O header, the bytes before and after
@@ -50,18 +70,22 @@ also file offsets. Both ranges are 84 bytes (`0x54`).
 
 | Function | Patch range | Target | Meaning |
 |---|---|---|---|
-| `_render` | `0x15ad..0x1601` | `0x1601` | skip the caller check; enter the `0xe0`/`0xd0` fixup |
-| `_renderPass` | `0x1684..0x16d8` | `0x16d8` | skip the caller check; enter the TLS copy |
+| `_render` | `0x15ad..0x1601` | `0x1650` / `0x1601` | shared-cache caller returns the real struct; driver caller enters the `0xe0`/`0xd0` fixup |
+| `_renderPass` | `0x1684..0x16d8` | `0x170c` / `0x16d8` | shared-cache caller returns the real struct; driver caller enters the TLS copy |
 
-Both ranges become the same bytes:
+Both ranges use the same shape; only the relative offsets differ:
 
 ```text
-e9 4f 00 00 00   jmp target
-90 × 79          nop
+48 8b 7d 08        movq 0x8(%rbp), %rdi   ; caller return address
+e8 <rel32>         callq _xe_inSharedCache
+84 c0              testb %al, %al
+0f 85 <rel32>      jne real_descriptor
+e9 <rel32>         jmp descriptor_fixup
+90 ...             nop padding to 84 bytes
 ```
 
-`e9 4f 00 00 00` is `jmp +0x4f` from the end of the 5-byte jump. At both
-sites that lands exactly on the body after the check.
+`_render` returns to `0x1650` (real descriptor) or jumps to `0x1601` (fixup);
+`_renderPass` returns to `0x170c` or jumps to `0x16d8` (TLS copy).
 
 `_render` original bytes:
 
@@ -75,10 +99,16 @@ sites that lands exactly on the body after the check.
 488b7d080f57c00f2945e00f2945d0488d75d0e8cb01000085c00f95c04c8b75d04d85f60f95c120c180f901755a4c89f7e82b0200004883f853764c498d3c064883c7ac488d35d0030000e80b02000085c07534
 ```
 
-Patched bytes for both:
+Patched `_render` bytes:
 
 ```text
-e94f00000090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090
+488b7d08e8dafaffff84c00f8592000000e93e0000009090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090
+```
+
+Patched `_renderPass` bytes:
+
+```text
+488b7d08e803faffff84c00f8577000000e93e0000009090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090
 ```
 
 Only those two ranges differ. The patcher asserts this before signing with a
@@ -95,8 +125,8 @@ Unsigned (PR validation; not installable under AMFI):
 Signed:
 
 ```sh
-export GRAPHICS_CA_CERT="$PWD/local/graphics-chain.pem"  # leaf + intermediates + root
-export GRAPHICS_CA_KEY="$PWD/local/graphics-leaf.key.pem"
+export GRAPHICS_CA_CERT="$PWD/local/amfi-ca/chain.pem"  # leaf + intermediates + root
+export GRAPHICS_CA_KEY="$PWD/local/amfi-ca/leaf.key"
 ./scripts/03-build-graphics.py
 ```
 
@@ -169,9 +199,11 @@ rejects a plain re-signed bundle with:
 mapping process is a platform binary, but mapped file is not
 ```
 
-`AMFIPass` patches the AMFI library-validation path that produces that error.
-`AMFIAnchor` still grants CoreTrust exec trust for the same CA. Keep both
-kexts enabled; do not fall back to `amfi=0x80`.
+`AMFIAnchor` grants CoreTrust exec trust for the same CA. `AMFIPass` 1.4.1 is
+still loaded, but on macOS 26.7.3 the library-validation gate that produces
+that error is cleared by the `Kernel > Patch` entries described below. Keep
+AMFIPass, both kernel patches and the anchor enabled; do not fall back to
+`amfi=0x80`.
 
 The `--timestamp=none` flag keeps the build offline and deterministic. The
 bundle is re-sealed with `--deep`, which signs the nested `CS`,
@@ -217,10 +249,14 @@ AMFI trust the payload.
 
 Two AMFI gates matter for this bundle. AMFIAnchor and its injector cover the
 CoreTrust exec policy, which is the path the original OCLP-signed driver
-already used. AMFIPass 1.4.1 covers the AMFI library-validation path that
-WindowServer uses when it maps a platform binary. Both are in `Kernel > Add`
-and AMFIPass has no kernel range; `-amfipassbeta` is in `boot-args` because
-the pinned 1.4.1 build needs it on Darwin 24 and later.
+already used. AMFIPass 1.4.1 is in `Kernel > Add` with no kernel range and
+`-amfipassbeta` is in `boot-args` because the pinned 1.4.1 build needs it on
+Darwin 24 and later. On macOS 26.7.3 that is not enough: AMFIPass does not
+clear `cs_require_lv`, so WindowServer still refuses to map the re-signed
+bundle. `Kernel > Patch` therefore carries OCLP's `Disable Library Validation
+Enforcement` (`_cs_require_lv` -> `return 0`) and `Disable _csr_check() in
+_vnode_check_signature` patches. Keep both enabled together with AMFIPass;
+do not fall back to `amfi=0x80`.
 
 The project CA and leaf live in `local/amfi-ca/` (`ca.key`, `ca.pem`,
 `leaf.key`, `leaf.pem`, `chain.pem`). `local/` is gitignored, so back up the
@@ -239,14 +275,15 @@ codesign --verify --strict --verbose=2 \
   out/graphics/AppleIntelTGLGraphicsMTLDriver.bundle
 codesign -dvvv out/graphics/AppleIntelTGLGraphicsMTLDriver.bundle | grep Authority
 
-# no dladdr/strlen/strcmp in either wrapper
+# shared-cache predicate, no dladdr/strlen/strcmp in either wrapper
 otool -tvV out/graphics/AppleIntelTGLGraphicsMTLDriver.bundle/Contents/MacOS/impostor.dylib |
   sed -n '/_render:/,/_xe_install_descriptor_placement.cold.1:/p' |
-  grep -E 'dladdr|strlen|strcmp|jmp\s+0x1601|jmp\s+0x16d8'
+  grep -E 'dladdr|strlen|strcmp|_xe_inSharedCache|jne\s+0x1650|jne\s+0x170c|jmp\s+0x1601|jmp\s+0x16d8'
 ```
 
-Expected: the first two `jmp` lines are present, and no `dladdr`, `strlen` or
-`strcmp` call appears between `_render` and the end of `_renderPass`.
+Expected: two `call _xe_inSharedCache` sites, `jne 0x1650` / `jne 0x170c` and
+`jmp 0x1601` / `jmp 0x16d8`, and no `dladdr`, `strlen` or `strcmp` call
+between `_render` and the end of `_renderPass`.
 
 For the unsigned PR check, compare the original and patched dylibs directly:
 
@@ -272,8 +309,8 @@ changes the hash, and the patcher refuses it instead of applying stale offsets.
 After an update:
 
 1. extract the new Tahoe bundle and hash `impostor.dylib`;
-2. disassemble `_render` and `_renderPass` and confirm the caller check is
-   still present and still identical in shape;
+2. disassemble `_render` and `_renderPass` and confirm the caller check and
+   the `_xe_inSharedCache` predicate are still present and identical in shape;
 3. update `src/graphics/impostor/patch.json` (input hash, patched hash, offsets,
    original/patched bytes, contexts);
 4. rebuild unsigned, then signed; re-check the disassembly and byte ranges;

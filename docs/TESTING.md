@@ -68,7 +68,7 @@ sudo powermetrics --samplers gpu_power -n 2 -i 1000 | grep 'GPU Busy'
 | HDMI / USB-C DP | external display, hotplug |
 | H.264 / HEVC decode | QuickTime 1080p60 file |
 | Userspace `impostor` patch | `out/graphics/install.py` installed; `shasum -a 256 /Library/GPUBundles/AppleIntelTGLGraphicsMTLDriver.bundle/Contents/MacOS/impostor.dylib` matches the built hash; `sample WindowServer` no longer shows `findClosestSymbol` on every pass |
-| AMFI library validation | `AMFIPass.kext` loaded after `AMFIAnchorInjector.kext`, `-amfipassbeta` in boot-args, and no `mapping process is a platform binary` error in the WindowServer log |
+| AMFI library validation | `AMFIPass.kext` loaded after `AMFIAnchorInjector.kext`, `-amfipassbeta` in boot-args, `Kernel > Patch` has both `Disable Library Validation Enforcement` and `Disable _csr_check() in _vnode_check_signature` enabled, and no `mapping process is a platform binary` error in the WindowServer log |
 
 Install the patched bundle inside macOS:
 

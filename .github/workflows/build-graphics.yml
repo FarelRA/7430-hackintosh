@@ -139,7 +139,7 @@ jobs:
           if [ "$SIGNING_ENABLED" != "true" ]; then
             dylib="out/graphics/AppleIntelTGLGraphicsMTLDriver.bundle/Contents/MacOS/impostor.dylib"
             actual="$(shasum -a 256 "$dylib" | awk '{print $1}')"
-            expected="e60b7c86b4b699350843a39a9121cb1539034081969733d3d8ea6002b4101a95"
+            expected="15d85f4c2997d9dfffc59fa9712ffa001c226c26e740dac2e64196920a618703"
             if [ "$actual" != "$expected" ]; then
               echo "::error::patched impostor.dylib hash mismatch: $actual"
               exit 1

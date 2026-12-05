@@ -190,8 +190,28 @@ logs `mapping process is a platform binary, but mapped file is not`, fails
 `MTLCreateSystemDefaultDevice()` and aborts at `Display.cpp:3228`. Confirm that
 `AMFIPass.kext` is enabled after `AMFIAnchorInjector.kext`, that
 `-amfipassbeta` is present, and that `-amfipassoff` and `amfi=0x80` are not.
-`AMFIAnchor` alone only covers CoreTrust exec policy; AMFIPass is what makes
-the library-validation path accept the re-signed bundle.
+`AMFIAnchor` alone only covers CoreTrust exec policy, and AMFIPass 1.4.1 does
+not clear `cs_require_lv` on macOS 26.7.3 by itself. `Kernel > Patch` must also
+contain the two OCLP entries `Disable Library Validation Enforcement` and
+`Disable _csr_check() in _vnode_check_signature`, both enabled. Without them
+WindowServer keeps rejecting the bundle even with AMFIPass loaded.
+
+### WindowServer crash loop in Metal pipeline creation
+
+If the AMFI signature error is gone but WindowServer still crash-loops with
+the panel black, read the newest
+`/Library/Logs/DiagnosticReports/WindowServer-*.ips`. A crash whose faulting
+stack ends in `_MTLCreateRenderPipelineScriptFromDescriptor` →
+`createLinkedFunctions` or `createPipelineBufferDescriptorVector` means the
+Metal pipeline descriptor was corrupted before serialization. Confirm that
+`impostor.dylib` does **not** jump unconditionally into the descriptor fixup:
+the wrapper must return the real descriptor to dyld-shared-cache callers
+(Metal.framework, CoreDisplay) and only translate for the Tiger Lake driver.
+The shipped patch calls `_xe_inSharedCache` on the caller return address and
+branches to the real return (`jne 0x1650` / `jne 0x170c`) or the fixup
+(`jmp 0x1601` / `jmp 0x16d8`). A binary with `e9 4f 00 00 00` at `0x15ad` and
+`0x1684` is the broken unconditional-jump version; rebuild the Graphics
+payload.
 
 ### FairPlay / Apple Music fails
 
