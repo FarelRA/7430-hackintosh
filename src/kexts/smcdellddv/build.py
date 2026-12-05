@@ -87,7 +87,7 @@ def main() -> int:
             f"-DMODULE_VERSION={VER}", f"-DPRODUCT_NAME={NAME}",
             "-DLILU_CUSTOM_IOKIT_INIT=1",
             "-isystem", str(sdk / "Headers"),
-            f"-I{tmp / 'lilu'}", f"-I{deps / 'VirtualSMC'}", "-O2",
+            f"-I{tmp / 'lilu'}", f"-I{deps / 'VirtualSMC'}", "-O3",
         ]
 
         info_c = f"""#include <mach/mach_types.h>

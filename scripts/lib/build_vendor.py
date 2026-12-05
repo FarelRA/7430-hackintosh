@@ -5,11 +5,8 @@ import plistlib
 import shutil
 
 from .build_common import (
-    APPLEALC_SERIES,
     DEPS,
     KEXTS_OUT,
-    PS2_SERIES,
-    apply_series,
     build_xcode,
     die,
     ensure_lilu_dev,
@@ -81,7 +78,6 @@ def build_voodoops2(jobs: int) -> None:
     if not source.is_file():
         die(f"missing {source}; run 00-fetch-deps.py")
     ensure_lilu_dev()
-    apply_series(ps2, PS2_SERIES)
     project = ps2 / "VoodooPS2Controller.xcodeproj"
     build_xcode("VoodooPS2", project, "VoodooPS2Controller", jobs)
     # The controller target does not embed its plugins. Build the keyboard
@@ -147,10 +143,8 @@ def build_amfipass() -> None:
 
 
 def build_applealc(jobs: int) -> None:
-    # AppleALC owns every ALC289 policy hook. The series makes the runtime
-    # AppleHDA route installation independent of kext load order and uses
-    # long jumps so the hooks remain chainable.
-    apply_series(DEPS / "AppleALC", APPLEALC_SERIES)
+    # AppleALC owns every ALC289 policy hook. The series (applied centrally
+    # with the other patched trees) installs the runtime AppleHDA routes.
     build_xcode("AppleALC", DEPS / "AppleALC" / "AppleALC.xcodeproj", "AppleALC", jobs)
 
 

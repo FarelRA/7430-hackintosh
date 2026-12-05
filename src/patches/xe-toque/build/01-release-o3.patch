@@ -1,0 +1,13 @@
+diff --git a/tools/build-xe-toque.sh b/tools/build-xe-toque.sh
+index ae59896..252f022 100755
+--- a/tools/build-xe-toque.sh
++++ b/tools/build-xe-toque.sh
+@@ -5,7 +5,7 @@ set -e
+ cd "${0:A:h}"
+ A=xe-toque.app/Contents
+ mkdir -p $A/MacOS
+-clang -fobjc-arc -O2 -Wall -Wno-unused-function -framework Cocoa -framework IOKit -framework QuartzCore \
++clang -fobjc-arc -O3 -Wall -Wno-unused-function -framework Cocoa -framework IOKit -framework QuartzCore \
+   -framework ApplicationServices -framework ScreenCaptureKit \
+   xe-toque.m xe-toque-probe.m -o $A/MacOS/xe-toque
+ cat > $A/Info.plist <<'PL'

@@ -13,8 +13,6 @@ from .build_common import (
     KEXTS_OUT,
     LILU_DEV,
     WEX_FLAGS,
-    WEX_SERIES,
-    apply_series,
     die,
     ensure_lilu_dev,
     run,
@@ -128,7 +126,6 @@ def build_whateverxe() -> None:
     source = wex / "WhateverXe" / "kern_xe.cpp"
     if not source.is_file():
         die(f"missing {source}; run 00-fetch-deps.py")
-    apply_series(wex, WEX_SERIES)
     print("=== WhateverXe (patched) ===")
     run([sys.executable, str(wex / "tools" / "build.py"), "--release",
          "--sdk", str(DEPS / "MacKernelSDK"), "--lilu", str(LILU_DEV),

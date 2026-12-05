@@ -85,6 +85,37 @@ jobs:
           restore-keys: |
             releases-${{ runner.os }}-
 
+      - name: Cache pinned git sources
+        uses: actions/cache@v6
+        with:
+          path: |
+            vendor/AppleALC
+            vendor/Lilu
+            vendor/MacKernelSDK
+            vendor/VirtualSMC
+            vendor/NVMeFix
+            vendor/RestrictEvents
+            vendor/BrcmPatchRAM
+            vendor/BrightnessKeys
+            vendor/CpuTscSync
+            vendor/ECEnabler
+            vendor/VoodooPS2
+            vendor/VoodooInput
+            vendor/VoodooI2C
+            vendor/VoodooInjector
+            vendor/S0ixStandby
+            vendor/IntelBluetoothFirmware
+            vendor/USBToolBox
+            vendor/SimpleHDA
+            vendor/ForbiddenItlwm
+            vendor/IntelHybridCores
+            vendor/AMFIAnchor
+            vendor/WhateverXe
+            vendor/Hackintosh-XPS13Plus-IrisXe-Tahoe
+          key: sources-${{ runner.os }}-${{ hashFiles('deps/sources.lock') }}
+          restore-keys: |
+            sources-${{ runner.os }}-
+
       - name: Cache Xcode DerivedData
         uses: actions/cache@v6
         with:
@@ -137,6 +168,17 @@ jobs:
           if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
             exit "$rc"
           fi
+
+      - name: Clean cached vendor trees
+        if: always()
+        run: |
+          set -euo pipefail
+          for repo in vendor/*/; do
+            if [ -d "$repo/.git" ]; then
+              git -C "$repo" checkout -- . 2>/dev/null || true
+              git -C "$repo" clean -fdxq 2>/dev/null || true
+            fi
+          done
 
       - name: Write EFI SHA256SUMS
         run: |

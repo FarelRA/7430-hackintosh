@@ -14,3 +14,4 @@ graphics/12-display13-host-rps.patch
 graphics/13-submit-irq-hotpath.patch
 graphics/14-csb12-teardown.patch
 graphics/15-tgl-fence-kick.patch
+build/16-release-o3.patch

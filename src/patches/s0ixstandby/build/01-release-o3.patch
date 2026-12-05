@@ -1,0 +1,26 @@
+diff --git a/DeepIdleInputWake/Makefile b/DeepIdleInputWake/Makefile
+index 35ea515..f9440ba 100644
+--- a/DeepIdleInputWake/Makefile
++++ b/DeepIdleInputWake/Makefile
+@@ -23,7 +23,7 @@ STRIP     := xcrun strip
+ 
+ # The flags WhateverXe's tools/build.py uses for its Lilu plugin: deployment
+ # target 10.6 keeps the classic kernel C++ ABI (no DriverKit dispatch imports).
+-CXXFLAGS  := -arch x86_64 -std=c++17 $(if $(filter Debug,$(CONFIG)),-O0 -g -DDEBUG=1,-O2) \
++CXXFLAGS  := -arch x86_64 -std=c++17 $(if $(filter Debug,$(CONFIG)),-O0 -g -DDEBUG=1,-O3) \
+              -fapple-kext -fno-exceptions -fno-rtti -fno-stack-protector -fno-builtin \
+              -fno-asynchronous-unwind-tables -mno-red-zone -nostdinc -fno-common \
+              -mmacosx-version-min=10.6 -DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT \
+diff --git a/Makefile b/Makefile
+index 0b602da..471cc00 100644
+--- a/Makefile
++++ b/Makefile
+@@ -34,7 +34,7 @@ ARCH       := -arch x86_64 -mmacosx-version-min=$(MIN_OS)
+ COMMON     := $(ARCH) -mkernel -nostdinc -fno-builtin -fno-common \
+               -DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT \
+               -I$(SDK)/Headers -Wall -Wextra -Wno-unused-parameter \
+-              $(if $(DEBUG),-O0 -g -DDEBUG,-Os)
++              $(if $(DEBUG),-O0 -g -DDEBUG,-O3)
+ CXXFLAGS   := $(COMMON) -std=gnu++17 -fapple-kext -fno-rtti -fno-exceptions
+ CFLAGS     := $(COMMON) -std=gnu11 \
+               -DKEXT_BUNDLE_ID=$(BUNDLE_ID) -DKEXT_VERSION='"$(VERSION)"'

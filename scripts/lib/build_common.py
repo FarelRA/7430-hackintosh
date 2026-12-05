@@ -26,12 +26,28 @@ REPOS = [
 WEX_SERIES = SRC / "patches" / "whateverxe" / "series"
 PS2_SERIES = SRC / "patches" / "voodoops2" / "series"
 APPLEALC_SERIES = SRC / "patches" / "applealc" / "series"
-# SimpleHDA is deliberately unpatched: it only restores AppleHDA. All
-# ALC289 layout, pin and wake policy belongs to AppleALC. Reset it anyway so
-# a tree that still has the retired build-time seed cannot leak into a build.
-RESET_REPOS = ["SimpleHDA"]
-PATCHED_REPOS = [("WhateverXe", WEX_SERIES), ("VoodooPS2", PS2_SERIES),
-                 ("AppleALC", APPLEALC_SERIES)]
+LILU_SERIES = SRC / "patches" / "lilu" / "series"
+S0IX_SERIES = SRC / "patches" / "s0ixstandby" / "series"
+AMFI_SERIES = SRC / "patches" / "amfianchor" / "series"
+XE_TOQUE_SERIES = SRC / "patches" / "xe-toque" / "series"
+FI_SERIES = SRC / "patches" / "forbiddenitlwm" / "series"
+HYBRID_SERIES = SRC / "patches" / "intelhybrid" / "series"
+SIMPLEHDA_SERIES = SRC / "patches" / "simplehda" / "series"
+# SimpleHDA stays audio-policy free: AppleALC owns every ALC289 layout, pin
+# and wake hook. Its series only raises the release build to -O3 + LTO, and
+# the reset still drops any retired build-time audio seed.
+PATCHED_REPOS = [
+    ("WhateverXe", WEX_SERIES),
+    ("VoodooPS2", PS2_SERIES),
+    ("AppleALC", APPLEALC_SERIES),
+    ("Lilu", LILU_SERIES),
+    ("S0ixStandby", S0IX_SERIES),
+    ("AMFIAnchor", AMFI_SERIES),
+    ("Hackintosh-XPS13Plus-IrisXe-Tahoe", XE_TOQUE_SERIES),
+    ("ForbiddenItlwm", FI_SERIES),
+    ("IntelHybridCores", HYBRID_SERIES),
+    ("SimpleHDA", SIMPLEHDA_SERIES),
+]
 
 # Boot arguments the built WhateverXe image must contain.
 WEX_FLAGS = [
@@ -87,6 +103,10 @@ def build_xcode(name: str, project: Path, target: str, jobs: int) -> None:
         "-configuration", "Release", "-arch", "x86_64", "-jobs", str(jobs),
         f"SYMROOT={DD / name}", f"OBJROOT={DD / name / 'obj'}",
         f"CONFIGURATION_BUILD_DIR={DD / name / 'Release'}",
+        # Build every vendor kext with the fastest safe code generation:
+        # full optimization plus link-time optimization and dead stripping.
+        "GCC_OPTIMIZATION_LEVEL=3", "LLVM_LTO=YES",
+        "DEAD_CODE_STRIPPING=YES", "GCC_UNROLL_LOOPS=YES",
         "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=",
         "build",
     ])

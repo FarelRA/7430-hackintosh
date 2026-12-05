@@ -1,0 +1,3 @@
+# SimpleHDA carries no ALC289 audio policy. This series only raises the
+# release build to -O3 + LTO; AppleALC still owns every audio hook.
+build/01-release-o3.patch

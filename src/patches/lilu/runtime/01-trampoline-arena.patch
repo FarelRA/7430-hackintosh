@@ -1,0 +1,20 @@
+diff --git a/Lilu/Headers/kern_patcher.hpp b/Lilu/Headers/kern_patcher.hpp
+index afbc6ef..90d9e88 100644
+--- a/Lilu/Headers/kern_patcher.hpp
++++ b/Lilu/Headers/kern_patcher.hpp
+@@ -645,9 +645,13 @@ private:
+ 	};
+ 
+ 	/**
+-	 *  The minimal reasonable memory requirement
++	 *  The minimal reasonable memory requirement.  This project routes
++	 *  several hundred AppleHDA and WhateverXe functions through the shared
++	 *  trampoline arena, which exhausts the upstream 4 KiB budget before
++	 *  AppleALC installs its AppleHDA callbacks.  Keep a larger arena so
++	 *  every route in the boot is installed.
+ 	 */
+-	static constexpr size_t TempExecutableMemorySize {4096};
++	static constexpr size_t TempExecutableMemorySize {32768};
+ 
+ 	/**
+ 	 *  As of 10.12 we seem to be not allowed to call vm_ functions from several places including onKextSummariesUpdated.

@@ -1,0 +1,24 @@
+diff --git a/tools/build.py b/tools/build.py
+index b54309d..8dcca0e 100644
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -49,7 +49,7 @@ __attribute__((visibility("hidden"))) kmod_stop_func_t *_antimain=0;
+ __attribute__((visibility("hidden"))) int _kext_apple_cc=__APPLE_CC__;
+ }}
+ ''')
+-    base=['xcrun','clang','-arch','x86_64','-O1','-g0','-mmacosx-version-min=10.15','-mkernel','-nostdinc','-fno-builtin','-fno-common','-DKERNEL','-DKERNEL_PRIVATE','-DDRIVER_PRIVATE','-DAPPLE','-DNeXT',
++    base=['xcrun','clang','-arch','x86_64','-O3','-g0','-mmacosx-version-min=10.15','-mkernel','-nostdinc','-fno-builtin','-fno-common','-DKERNEL','-DKERNEL_PRIVATE','-DDRIVER_PRIVATE','-DAPPLE','-DNeXT',
+       '-D__IO80211_TARGET='+T['io80211'],*(['-DAIRPORT_WCL','-DAIRPORT_VTD'] if T.get('wcl',True) else []),'-DAIRPORT','-D__PRIVATE_SPI__','-DIO80211FAMILY_V2','-DIEEE80211_STA_ONLY','-DITLWM_VERSION="2.4.1"','-DGIT_COMMIT="_forbidden"',
+       '-DITL_FORBIDDEN_BUILD="'+T['marker']+'"','-ftrivial-auto-var-init=zero','-fstack-protector-strong','-w','-include',str(R/'itlwm/PrivateSPI.pch'),'-I'+str(sdk/'Headers')]
+     for d in ('itl80211/openbsd','itl80211','include'):base+=['-isystem',str(R/d)]
+diff --git a/tools/build_btleadv.py b/tools/build_btleadv.py
+index 08a2573..5f257eb 100644
+--- a/tools/build_btleadv.py
++++ b/tools/build_btleadv.py
+@@ -36,5 +36,5 @@ def main():
+     print('built',a.target,exe,hashlib.sha256(exe.read_bytes()).hexdigest())
+ def FLAGS(sdk,lilu):
+     # The usual kernel C++ ABI choices for a Lilu plugin.
+-    return ['xcrun','clang++','-arch','x86_64','-std=c++17','-O2','-mkernel' if False else '-g','-fapple-kext','-fno-exceptions','-fno-rtti','-fno-stack-protector','-fno-builtin','-fno-asynchronous-unwind-tables','-mno-red-zone','-nostdinc','-DKERNEL','-DKERNEL_PRIVATE','-D__APPLE__','-D__MACH__','-I'+str(sdk/'Headers'),'-I'+str(lilu),'-I'+str(ROOT/'BTLEAdvFixup'),'-mmacosx-version-min=10.6','-DAPPLE_KEXT_ASSERTIONS=1','-DDRIVER_PRIVATE','-DAPPLE','-DNeXT','-fno-common','-fasm-blocks','-mmmx','-msse','-msse2','-msse3','-mssse3','-mfpmath=sse','-ftree-vectorize','-fno-non-call-exceptions','-Wall','-Wextra','-Wno-unused-parameter','-Wno-deprecated-declarations','-Wno-vla','-Wno-ossharedptr-misuse','-fdebug-compilation-dir=.','-ffile-prefix-map='+str(ROOT)+'=/ForbiddenItlwm','-ffile-prefix-map='+str(sdk)+'=/MacKernelSDK','-ffile-prefix-map='+str(lilu)+'=/Lilu']
++    return ['xcrun','clang++','-arch','x86_64','-std=c++17','-O3','-mkernel' if False else '-g','-fapple-kext','-fno-exceptions','-fno-rtti','-fno-stack-protector','-fno-builtin','-fno-asynchronous-unwind-tables','-mno-red-zone','-nostdinc','-DKERNEL','-DKERNEL_PRIVATE','-D__APPLE__','-D__MACH__','-I'+str(sdk/'Headers'),'-I'+str(lilu),'-I'+str(ROOT/'BTLEAdvFixup'),'-mmacosx-version-min=10.6','-DAPPLE_KEXT_ASSERTIONS=1','-DDRIVER_PRIVATE','-DAPPLE','-DNeXT','-fno-common','-fasm-blocks','-mmmx','-msse','-msse2','-msse3','-mssse3','-mfpmath=sse','-ftree-vectorize','-fno-non-call-exceptions','-Wall','-Wextra','-Wno-unused-parameter','-Wno-deprecated-declarations','-Wno-vla','-Wno-ossharedptr-misuse','-fdebug-compilation-dir=.','-ffile-prefix-map='+str(ROOT)+'=/ForbiddenItlwm','-ffile-prefix-map='+str(sdk)+'=/MacKernelSDK','-ffile-prefix-map='+str(lilu)+'=/Lilu']
+ if __name__=='__main__':main()

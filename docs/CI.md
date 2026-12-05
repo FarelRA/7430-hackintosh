@@ -18,6 +18,20 @@ installed, so `actions/cache` cannot restore that path. `build-graphics.yml`
 needs no package manager: it uses the macOS-provided `codesign`, `security`,
 `pkgutil` and `shasum`.
 
+## Caches
+
+Both workflows cache the pinned inputs and the expensive build output:
+
+- `vendor/releases` keyed on `deps/releases.lock.json`.
+- every pinned `vendor/<repo>` git checkout keyed on `deps/sources.lock`.
+- `out/DerivedData` in `build-kexts.yml`, keyed on both lock files, so
+  `xcodebuild` reuses object files and link products across runs.
+
+The pinned git sources are the bulk of the checkout cost, so caching them
+avoids re-cloning every upstream on each run. A final step resets and cleans
+the vendor trees, so the saved cache contains pristine checkouts instead of
+build products.
+
 ## build-kexts.yml
 
 Runs on push to `main`, on pull requests, and on manual dispatch when one of

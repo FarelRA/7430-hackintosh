@@ -1,0 +1,13 @@
+diff --git a/tools/build.py b/tools/build.py
+index 2f728d4..c75c0c1 100644
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -52,7 +52,7 @@ def main():
+ 
+     # Prefix maps keep the public artifact independent of private checkout paths.
+     flags = [
+-        "xcrun", "clang++", "-arch", "x86_64", "-std=c++14", "-O2", "-g",
++        "xcrun", "clang++", "-arch", "x86_64", "-std=c++14", "-O3", "-g",
+         "-mkernel", "-fapple-kext", "-fno-exceptions", "-fno-rtti",
+         "-fno-stack-protector", "-fno-builtin", "-mno-red-zone", "-nostdinc",
+         "-DKERNEL", "-DKERNEL_PRIVATE", "-D__APPLE__", "-D__MACH__",

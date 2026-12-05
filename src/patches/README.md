@@ -39,12 +39,19 @@ project root are rejected; every `series` entry must be
 | `graphics/13-submit-irq-hotpath.patch` | cache the TGL diagnostic and render-wake boot arguments on the submit/IRQ hot path |
 | `graphics/14-csb12-teardown.patch` | drain in-flight context and task teardown writes before mappings are freed |
 | `graphics/15-tgl-fence-kick.patch` | re-check a missed IOAccelFenceMachine flush-notify after a short delay |
+| `build/16-release-o3.patch` | compile the release driver with `-O3` instead of `-O2` |
 
 ## voodoops2
 
 | Patch | Change |
 |---|---|
 | `input/ps2-shutdown-state-fix.patch` | hand the 8042 controller back in firmware state on a warm restart |
+
+## lilu
+
+| Patch | Change |
+|---|---|
+| `runtime/01-trampoline-arena.patch` | enlarge the shared route-trampoline arena from 4 KiB to 32 KiB so the WhateverXe routes cannot exhaust it before AppleALC installs the AppleHDA callbacks |
 
 ## applealc
 
@@ -53,8 +60,44 @@ project root are rejected; every `series` entry must be
 | `runtime/01-runtime-applehda-routes.patch` | install AppleHDA's power, pin-config, layout and platform hooks at image registration and resolve the codec list lazily in the resource callbacks |
 | `pinconfig/02-alc289-output-enable.patch` | add the ALC289 layout 93 pin-output enables to the boot and wake config |
 
-AppleALC owns every ALC289 policy hook. SimpleHDA is intentionally not
-patched: it only restores the AppleHDA binary, resources and HAL redirect.
+AppleALC owns every ALC289 policy hook. SimpleHDA stays policy-free: it only
+restores the AppleHDA binary, resources and HAL redirect.
+
+## simplehda
+
+| Patch | Change |
+|---|---|
+| `build/01-release-o3.patch` | raise SimpleHDA's release build to `-O3` + LTO + dead stripping without adding any audio policy |
+
+## s0ixstandby
+
+| Patch | Change |
+|---|---|
+| `build/01-release-o3.patch` | compile S0ixStandby and DeepIdleInputWake with `-O3` |
+
+## amfianchor
+
+| Patch | Change |
+|---|---|
+| `build/01-release-o3.patch` | compile the AMFI anchor kext with `-O3` |
+
+## xe-toque
+
+| Patch | Change |
+|---|---|
+| `build/01-release-o3.patch` | compile the userspace GPU tool with `-O3` |
+
+## forbiddenitlwm
+
+| Patch | Change |
+|---|---|
+| `build/01-release-o3.patch` | compile ForbiddenItlwm and BTLEAdvFixup with `-O3` |
+
+## intelhybrid
+
+| Patch | Change |
+|---|---|
+| `build/01-release-o3.patch` | compile IntelHybridCores with `-O3` |
 
 ## Applying a series by hand
 
