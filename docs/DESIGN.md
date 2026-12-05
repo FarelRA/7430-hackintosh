@@ -150,11 +150,14 @@ sees it through `onKextLoad` while the kmod is created, before
 `AppleHDA::start`. `src/patches/applealc/runtime/01-runtime-applehda-routes.patch`
 makes that deterministic:
 
-- AppleHDA's load callback grabs the controller and codec lists on its
-  first call even if the controller kext callback was not seen, so
-  `CodecsLoaded` is set before the layout/pin hooks are installed.
-- The AppleHDA image is recorded and the hooks are installed as soon as
-  both the image and the codec list are known.
+- AppleHDA's load callback records the image and installs the power,
+  pin-config, layout and platform hooks immediately, so they are in place
+  before `AppleHDA::start`, even though SimpleHDA registers the binary
+  before the controller publishes its codec nubs.
+- Codec discovery is lazy: `layoutLoadCallback`, `platformLoadCallback`
+  and `patchPinConfig` call `ensureCodecs()` when the list is still empty.
+  Those callbacks only run after AppleHDA has matched a codec, so the nub
+  is present and `grabCodecs()` does not spin.
 - `performPowerStateChange`, `initializePinConfigDefaultFromOverride`,
   `layoutLoadCallback` and `platformLoadCallback` use `routeMultipleLong`,
   so the AppleHDA route chain stays valid if another plugin ever needs the

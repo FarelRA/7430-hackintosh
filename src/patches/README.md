@@ -50,7 +50,7 @@ project root are rejected; every `series` entry must be
 
 | Patch | Change |
 |---|---|
-| `runtime/01-runtime-applehda-routes.patch` | discover codecs on AppleHDA's first kext callback and install its power, pin-config, layout and platform hooks with long routes |
+| `runtime/01-runtime-applehda-routes.patch` | install AppleHDA's power, pin-config, layout and platform hooks at image registration and resolve the codec list lazily in the resource callbacks |
 | `pinconfig/02-alc289-output-enable.patch` | add the ALC289 layout 93 pin-output enables to the boot and wake config |
 
 AppleALC owns every ALC289 policy hook. SimpleHDA is intentionally not

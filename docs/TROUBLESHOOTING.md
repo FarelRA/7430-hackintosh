@@ -249,6 +249,19 @@ series did not apply; rebuild AppleALC. `SimpleHDAState` should only report
 the restored stack. If it reports `link-failed`, the embedded payload is
 bad, not the audio policy.
 
+Hooks installed is not enough: the codec list is resolved lazily by the
+layout, platform and pin-config callbacks. Confirm the pin config reached
+the codec:
+
+```sh
+ioreg -rc IOHDACodecDevice -l | grep -E 'alc-pinconfig-status|HDAConfigDefault'
+```
+
+Expect `alc-pinconfig-status = Yes` and an `HDAConfigDefault` entry for
+`283902601`. If both are missing while `alc-applehda-hooks` is `installed`,
+the callbacks ran before a codec nub was visible and the AppleALC build is
+stale.
+
 An engine can run while the speakers stay silent. AppleALC's
 `patchPinConfig` publishes the `HDAConfigDefault` entry that powers the
 output widgets and turns on the speaker amp. Check the registers, with
